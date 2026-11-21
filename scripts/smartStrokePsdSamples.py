@@ -25,7 +25,9 @@ for path in sorted((root / 'psd').glob('*.psd')):
         for x in [0.15, 0.5, 0.85]:
             record(path, im, (x-.09, y-.09, x+.09, y+.09))
     if path.name == '13.psd':
-        for expected, rect in [('light', (280/687, 70/1000, 415/687, 240/1000)),
+        # The strip above the lettering is white. The larger crop includes the lettering.
+        for expected, rect in [('light', (795/1760, 255/2560, 1000/1760, 302/2560)),
+                               ('mixed', (280/687, 70/1000, 415/687, 240/1000)),
                                ('dark', (80/687, 5/1000, 360/687, 20/1000)),
                                ('mixed', (460/687, 400/1000, 675/687, 650/1000))]:
             for variant in ['original', 'compressed', 'faded']:

@@ -4,10 +4,17 @@ import { DEFAULT_STYLE_STROKE } from "../styleStroke";
 // Measure well inside the selection: a stray balloon outline at its edge
 // should not turn a light interior into a mixed background.
 export const STROKE_SAMPLE_INSET = 0.18;
+const PALE_SHADE_LIMIT = 224;
+const PALE_HIGHLIGHT_MIN = 248;
 
-const toneFromCounts = (light, dark, detail, total) => {
+const toneFromCounts = (light, dark, detail, shade, highlight, total) => {
   if (total < 24) return "unknown";
-  if (light / total >= 0.85) return detail / total >= 0.025 ? "mixed" : "light";
+  if (light / total >= 0.85) {
+    // Pale patterns can stay above the light cutoff. Require substantial areas
+    // of both gray and near-white so uniform fills and stray edges stay light.
+    const paleTexture = shade / total >= 0.10 && highlight / total >= 0.10;
+    return detail / total >= 0.025 || paleTexture ? "mixed" : "light";
+  }
   if (dark / total >= 0.85) return "dark";
   return "mixed";
 };
@@ -19,18 +26,20 @@ const pixelTone = (rgb) => {
   return "mixed";
 };
 
-const histogramTone = (hist) => {
+const histogramTone = (hist, interior = false) => {
   if (!hist || (hist.length !== 1 && hist.length !== 3)) return "unknown";
   const tones = hist.map(channel => {
-    let light = 0, dark = 0, detail = 0, total = 0;
+    let light = 0, dark = 0, detail = 0, shade = 0, highlight = 0, total = 0;
     for (let i = 0; i < 256; i++) {
       const count = channel[i] || 0;
       total += count;
       if (i >= 192) light += count;
       else if (i <= 64) dark += count;
       else if (i < 160) detail += count;
+      if (interior && i >= 160 && i < PALE_SHADE_LIMIT) shade += count;
+      if (i >= PALE_HIGHLIGHT_MIN) highlight += count;
     }
-    return toneFromCounts(light, dark, detail, total);
+    return toneFromCounts(light, dark, detail, shade, highlight, total);
   });
   if (tones.includes("unknown")) return "unknown";
   return tones.every(tone => tone === tones[0]) ? tones[0] : "mixed";
@@ -43,7 +52,7 @@ export const strokeBackground = (input, plan) => {
     const b = plan.selection;
     const span = 1 - 2 * STROKE_SAMPLE_INSET;
     const grid = 48;
-    let light = 0, dark = 0, detail = 0, total = 0;
+    let light = 0, dark = 0, detail = 0, shade = 0, highlight = 0, total = 0;
     for (let y = 0; y < grid; y++) for (let x = 0; x < grid; x++) {
       const point = [b.left + b.width * (STROKE_SAMPLE_INSET + (x + 0.5) * span / grid), b.top + b.height * (STROKE_SAMPLE_INSET + (y + 0.5) * span / grid)];
       if (!contains(plan.cleanPolygon, { x: point[0], y: point[1] })) continue;
@@ -52,14 +61,17 @@ export const strokeBackground = (input, plan) => {
       const tone = pixelTone(pixel);
       if (!tone) continue;
       total++;
+      const luminance = 0.213 * pixel.red + 0.715 * pixel.green + 0.072 * pixel.blue;
       if (tone === "light") light++;
       else if (tone === "dark") dark++;
-      else if (0.213 * pixel.red + 0.715 * pixel.green + 0.072 * pixel.blue < 160) detail++;
+      else if (luminance < 160) detail++;
+      if (luminance >= 160 && luminance < PALE_SHADE_LIMIT) shade++;
+      if (luminance >= PALE_HIGHLIGHT_MIN) highlight++;
     }
-    const tone = toneFromCounts(light, dark, detail, total);
+    const tone = toneFromCounts(light, dark, detail, shade, highlight, total);
     if (tone !== "unknown") return tone;
   }
-  const interior = histogramTone(input.strokeHistograms);
+  const interior = histogramTone(input.strokeHistograms, true);
   if (interior !== "unknown") return interior;
   const whole = histogramTone(input.histograms);
   if (whole !== "unknown") return whole;

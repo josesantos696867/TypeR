@@ -51,6 +51,31 @@ const thinArtwork = pixels((x, y) => (Math.abs(y - 0.5 * x - 57) < 3 ? 110 : 249
 const caughtFrame = pixels((x, y) => (x < 28 || y < 27 || x > 211 || y > 212 ? 40 : 250));
 assert.strictEqual(strokeBackground(thinArtwork, plan), 'mixed', 'Interior artwork on paper-white still needs contrast');
 assert.strictEqual(strokeBackground(caughtFrame, plan), 'light', 'The edge of a white balloon must not add stroke');
+const palePattern = pixels((x, y) => {
+  const band = Math.floor((x + y) / 12) % 6;
+  return [204, 218, 230, 241, 253, 255][band];
+});
+const paleHistogram = Array(256).fill(0);
+for (const value of [204, 218, 230, 241, 253, 255]) paleHistogram[value] = 100;
+const lightlyAntialiasedEdge = pixels(x => (x < 51 ? 210 : 255));
+const edgeHistogram = Array(256).fill(0);
+edgeHistogram[210] = 50;
+edgeHistogram[255] = 950;
+for (const input of [palePattern, { strokeHistograms: [paleHistogram] }]) {
+  assert.strictEqual(strokeBackground(input, plan), 'mixed', 'A pale pattern inside the balloon needs contrast');
+  assert.strictEqual(applySmartStroke({}, input, plan).style.stroke.size, 3);
+  assert.strictEqual(applySmartStroke(style, input, plan).style.stroke, style.stroke);
+}
+for (const input of [lightlyAntialiasedEdge, { strokeHistograms: [edgeHistogram] }]) {
+  assert.strictEqual(strokeBackground(input, plan), 'light', 'A little gray from the balloon edge should not add a stroke');
+}
+assert.strictEqual(strokeBackground({ histograms: [paleHistogram] }, plan), 'light', 'Only interior histograms can establish pale texture');
+const darkLinesHistogram = Array(256).fill(0);
+darkLinesHistogram[0] = 40;
+darkLinesHistogram[110] = 40;
+darkLinesHistogram[255] = 920;
+assert.strictEqual(applySmartStroke({}, { strokeHistograms: [darkLinesHistogram] }, plan).style.stroke.size, 3,
+  'Dark lines inside the balloon still need a stroke');
 const transparentPreset = { ...style, stroke: { smart: true, enabled: false, size: 0 } };
 for (const preset of [{}, transparentPreset]) {
   const applied = applySmartStroke(preset, thinArtwork, plan);
