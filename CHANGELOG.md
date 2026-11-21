@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 3.0.5.1 — PauloKutscher fork
+
+- Detect pale gradients and patterns in Smart Paste's interior samples so text gets a stroke where it needs contrast. Plain white balloons stay unoutlined, and dark artwork behind text still gets a stroke.
+
 ## 3.0.5 — PauloKutscher fork
 
 - Preserve paragraph boxes in UXP Smart Paste when Photoshop's initial frame is too narrow.
