@@ -655,7 +655,7 @@ function handlePanelMessage(message, generation, channel) {
   if (message.type === "appReady") {
     debugNote('app.ready', channel);
     autoReloaded = false;
-    panelEditing = false;
+    if (inPanel) panelEditing = false;
     panelStartup.appReady();
     return;
   }
@@ -949,7 +949,8 @@ let panelFocused = true;
 async function restoreFocus(reason) {
   if (restoringFocus) return;
   const windowsWebView = !!(view && viewOnPanel && os.platform() === "win32");
-  if (reason === "call" && (panelEditing || (windowsWebView && !panelFocused))) {
+  // Queued pointer exits and tooltip reports can predate the current editor focus.
+  if (panelEditing || (reason === "call" && windowsWebView && !panelFocused)) {
     focusSkips++;
     return;
   }
@@ -962,8 +963,15 @@ async function restoreFocus(reason) {
     if (windowsWebView) {
       keysHelper.requestFocusRelease().catch((error) => debugNote("focus.request", String((error && error.message) || error)));
     }
-    await photoshop._internals.modal("TypeR", () => ps.app.bringToFront());
-    focusRestores++;
+    await photoshop._internals.modal("TypeR", async () => {
+      // A busy Photoshop can defer modal entry while the user refocuses the panel.
+      if (panelEditing) {
+        focusSkips++;
+        return;
+      }
+      await ps.app.bringToFront();
+      focusRestores++;
+    });
   } catch (error) {
     debugNote("focus.restore", String((error && error.message) || error));
   } finally {

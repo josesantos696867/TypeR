@@ -8,8 +8,6 @@ const vm = require("vm");
 const main = fs.readFileSync(path.join(__dirname, "../uxp-src/host/main.js"), "utf8");
 const source = main.slice(main.indexOf("let restoringFocus = false;"), main.indexOf("/* ========================= setup"));
 assert(source.includes("async function restoreFocus(reason)"));
-// The page's request and the reader's report never carry the "call" reason,
-// the only one skipped while the user types in the page
 // Those restores wait in the host call queue: run beside a call, the
 // restore's bringToFront made the call's commands fail (3.0.2: every style
 // applied to a text layer answered "no text layer selected")
@@ -32,6 +30,7 @@ async function test() {
   const calls = [];
   let finish;
   let fail = false;
+  let waitForModal;
   let platform = "darwin";
   const context = {
     view: { blur() { calls.push("native-blur"); } },
@@ -41,6 +40,7 @@ async function test() {
     photoshop: { _internals: { modal: async (name, fn) => {
       calls.push("modal");
       if (fail) throw new Error("host busy");
+      if (waitForModal) await waitForModal;
       return fn();
     } } },
     ps: { app: { bringToFront: () => {
@@ -92,21 +92,37 @@ async function test() {
   platform = "win32";
   vm.runInContext("panelFocused = true", context);
 
-  // The user types in the page: a change made by a shortcut keeps the caret,
-  // the page's own request (nothing edited) and a tooltip theft do not wait
+  // A queued pointer exit or tooltip report can run after the editor gets focus.
   calls.length = 0;
   // Top-level let bindings of the source live in the context's lexical scope
   vm.runInContext("panelEditing = true", context);
   await context.restoreFocus("call");
   assert.deepStrictEqual(calls, []);
   assert.strictEqual(vm.runInContext("focusSkips", context), 2);
-  const panel = context.restoreFocus("panel");
-  finish();
-  await panel;
+  for (const reason of ["panel", "reader"]) {
+    const pending = context.restoreFocus(reason);
+    if (calls.includes("front")) finish();
+    await pending;
+    assert.deepStrictEqual(calls, [], `a delayed ${reason} restore must keep the editor focused`);
+  }
+  vm.runInContext("panelEditing = false", context);
+
   const reader = context.restoreFocus("reader");
   finish();
   await reader;
-  assert.deepStrictEqual(calls, ["native-blur", "reader", "modal", "front", "native-blur", "reader", "modal", "front"]);
+  assert.deepStrictEqual(calls, ["native-blur", "reader", "modal", "front"], "the reader still restores focus after editing ends");
+
+  calls.length = 0;
+  let enterModal;
+  waitForModal = new Promise(resolve => { enterModal = resolve; });
+  const delayed = context.restoreFocus("panel");
+  vm.runInContext("panelEditing = true", context);
+  enterModal();
+  await new Promise(resolve => setImmediate(resolve));
+  if (calls.includes("front")) finish();
+  await delayed;
+  assert.deepStrictEqual(calls, ["native-blur", "reader", "modal"], "a delayed modal must not activate Photoshop over an editor");
+  waitForModal = null;
   vm.runInContext("panelEditing = false", context);
 
   // A reader that cannot be asked does not stop the restore
