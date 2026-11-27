@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 3.0.5.2 — PauloKutscher fork
+
+- Keep keyboard focus in the UXP translation editor when a delayed focus restore would return it to Photoshop during editing.
+
 ## 3.0.5.1 — PauloKutscher fork
 
 - Detect pale gradients and patterns in Smart Paste's interior samples so text gets a stroke where it needs contrast. Plain white balloons stay unoutlined, and dark artwork behind text still gets a stroke.
