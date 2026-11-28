@@ -66,7 +66,7 @@ assert.strictEqual(
   null
 );
 assert.strictEqual(pickUpdateDownloadUrl(null), null);
-assert.strictEqual(windowsPackageUrl("3.0.2"), "https://github.com/PauloKutscher/TypeR/releases/download/v3.0.2/UXP-Windows.ccx", "The Windows module uses the fork's v-prefixed release tag");
+assert.strictEqual(windowsPackageUrl("3.0.2"), "https://github.com/josesantos696867/TypeR/releases/download/v3.0.2/UXP-Windows.ccx", "The Windows module uses the fork's v-prefixed release tag");
 assert.strictEqual(windowsPackageUrl("v3.0.2"), windowsPackageUrl("3.0.2"), "Do not duplicate the tag prefix");
 assert.strictEqual(pickUpdateDownloadUrl({ assets: [{ name: "other-tool.zip" }] }), null);
 

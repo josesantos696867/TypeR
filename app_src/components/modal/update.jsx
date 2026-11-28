@@ -89,7 +89,7 @@ const UpdateModal = React.memo(function UpdateModal() {
   };
 
   const download = () => {
-    openUrl('https://github.com/PauloKutscher/TypeR/releases/latest');
+    openUrl('https://github.com/josesantos696867/TypeR/releases/latest');
     close();
   };
 

@@ -58,7 +58,7 @@ const checkUpdate = async (currentVersion) => {
     const testConfig = getUpdateTestConfig();
     const releasesUrl = testConfig
       ? testConfig.releasesUrl
-      : "https://api.github.com/repos/PauloKutscher/TypeR/releases";
+      : "https://api.github.com/repos/josesantos696867/TypeR/releases";
     const comparisonVersion = testConfig ? testConfig.currentVersion : currentVersion;
     const releases = await fetchBody(
       releasesUrl,

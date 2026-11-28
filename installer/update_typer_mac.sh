@@ -1,7 +1,7 @@
 #!/bin/bash
 set -e
 
-RELEASE_URL="https://github.com/PauloKutscher/TypeR/releases/latest/download/TypeR.zip"
+RELEASE_URL="https://github.com/josesantos696867/TypeR/releases/latest/download/TypeR.zip"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 DEST_DIR="${TYPER_UPDATE_TARGET:-$HOME/Library/Application Support/Adobe/CEP/extensions/typertools}"
 

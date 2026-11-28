@@ -1,6 +1,6 @@
 # TypeR 3.0.2 — build corrigida: pastas, Auto clean e atalhos
 
-Integra `ScanR/TypeR:develop` até `411c9f2` ao fork `PauloKutscher/TypeR`, preservando as correções do fork:
+Integra `ScanR/TypeR:develop` até `411c9f2` ao fork, preservando as correções do fork:
 
 - `090f3b6`: corrige a ordem das camadas no Auto clean e a espera por um WebView lento.
 - `411c9f2`: recupera o foco do documento quando um tooltip do Photoshop prende os atalhos no Windows.
@@ -32,7 +32,7 @@ O reposicionamento CEP foi executado no Photoshop 27.11.0 em Windows, em documen
 
 ## Instalar ou atualizar
 
-1. Baixe novamente **TypeR.zip** nos arquivos deste release em **PauloKutscher/TypeR**. Mesmo se já usa 3.0.2, utilize o novo ZIP para instalar a correção.
+1. Baixe novamente **TypeR.zip** nos arquivos desta versão. Mesmo se já usa 3.0.2, utilize o novo ZIP para instalar a correção.
 2. No Windows, clique com o botão direito no ZIP e escolha **Extrair tudo**. No macOS, abra o ZIP para extraí-lo. Mantenha os arquivos e a pasta `installer` juntos.
 3. Salve seus documentos e feche o Photoshop.
 4. Na pasta extraída, abra `install_win.cmd` no Windows ou `install_mac.command` no macOS. Escolha **UXP** com as setas e confirme com Enter; para a extensão antiga, escolha **Legacy/CEP**.

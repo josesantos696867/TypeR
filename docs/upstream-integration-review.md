@@ -1,6 +1,6 @@
 # Integração da develop do upstream
 
-A branch de integração reúne a fork PauloKutscher/TypeR em 74eb9c7, a develop de ScanR/TypeR em d7a3429 e as correções da candidata 12f83d9. O histórico incorpora os 60 commits upstream que faltavam à fork. As resoluções preservam as funções da fork quando o mesmo arquivo tem responsabilidades dos dois lados.
+A branch de integração reúne o fork em 74eb9c7, a develop de ScanR/TypeR em d7a3429 e as correções da candidata 12f83d9. O histórico incorpora os 60 commits upstream que faltavam à fork. As resoluções preservam as funções da fork quando o mesmo arquivo tem responsabilidades dos dois lados.
 
 ## Revisão por commit
 

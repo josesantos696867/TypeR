@@ -18,9 +18,9 @@ import { legacyManifestWithName } from "./legacyPanelName";
 
 export { UXP_PLUGIN_ID };
 export const UXP_MIN_PHOTOSHOP_MAJOR = 26;
-export const UXP_PACKAGE_URL = "https://github.com/PauloKutscher/TypeR/releases/latest/download/" + UXP_PACKAGE;
-export const UXP_WINDOWS_PACKAGE_URL = "https://github.com/PauloKutscher/TypeR/releases/latest/download/" + UXP_WINDOWS_PACKAGE;
-export const UXP_RELEASE_PAGE = "https://github.com/PauloKutscher/TypeR/releases/latest";
+export const UXP_PACKAGE_URL = "https://github.com/josesantos696867/TypeR/releases/latest/download/" + UXP_PACKAGE;
+export const UXP_WINDOWS_PACKAGE_URL = "https://github.com/josesantos696867/TypeR/releases/latest/download/" + UXP_WINDOWS_PACKAGE;
+export const UXP_RELEASE_PAGE = "https://github.com/josesantos696867/TypeR/releases/latest";
 // "Later" asks again a week later
 export const UXP_MIGRATION_SNOOZE_MS = 7 * 24 * 60 * 60 * 1000;
 const INSTALLER_TIMEOUT_MS = 3 * 60 * 1000;
