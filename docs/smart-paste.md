@@ -1,6 +1,6 @@
 # Smart paste and paste on click
 
-Smart paste fits a translation to the bubble's real outline instead of the selection's rectangle. Paste on click
+Smart paste fits the translated text to the bubble's outline. Paste on click
 pastes as soon as the user selects a bubble. The bubble geometry, the layout solver and the measurement recipe
 come from MD TYPER 1.3.22, a TypeR fork, reused with its author's permission and reorganized for TypeR.
 
