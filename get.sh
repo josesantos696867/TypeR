@@ -1,12 +1,12 @@
 #!/bin/bash
 # One command install of TypeR on macOS:
-#   curl -fsSL https://raw.githubusercontent.com/PauloKutscher/TypeR/develop/get.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/josesantos696867/TypeR/develop/get.sh | bash
 # Downloads the latest release, checks it and starts its installer. Arguments
 # go to the installer: ... | bash -s -- --uxp
 # Everything is in a function: a download cut short runs nothing.
 main() {
   set -euo pipefail
-  local release="${TYPER_RELEASE_URL:-https://github.com/PauloKutscher/TypeR/releases/latest/download}"
+  local release="${TYPER_RELEASE_URL:-https://github.com/josesantos696867/TypeR/releases/latest/download}"
   # Not local: the trap runs after this function has returned
   work="$(mktemp -d)"
   trap 'rm -rf "$work"' EXIT

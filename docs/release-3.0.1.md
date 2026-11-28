@@ -1,6 +1,6 @@
 # TypeR 3.0.1 — integração UXP do fork
 
-Integração do `ScanR/TypeR:develop` até `cccf0f5`, preservando as correções do fork `PauloKutscher/TypeR`. O ponto anterior à integração é `2df35aa`.
+Integração do `ScanR/TypeR:develop` até `cccf0f5`, preservando as correções locais. O ponto anterior à integração é `2df35aa`.
 
 ## O que mudou
 
@@ -66,7 +66,7 @@ Os testes no Photoshop usaram documentos descartáveis. Os PSDs de referência n
 
 ## Instalar no Windows
 
-1. Baixe **TypeR.zip** deste release no repositório **PauloKutscher/TypeR**.
+1. Baixe **TypeR.zip** nos arquivos desta versão.
 2. Clique com o botão direito no ZIP, escolha **Extrair tudo** e mantenha todos os arquivos e a pasta `installer` juntos.
 3. Salve seus documentos e feche o Photoshop.
 4. Na pasta extraída, dê duplo clique em `install_win.cmd`. Selecione **UXP** com as setas e confirme com Enter.

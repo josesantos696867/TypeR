@@ -1594,7 +1594,7 @@ O histórico recente importa mesmo com as funções geométricas iguais: o bundl
 
 **Versionado:** `plano.md`, motor, testes, fixtures e todos os scripts de laboratório citados no pedido. **Somente local:** `.centering-lab/`, PSDs, manifesto, relatórios, CSVs, composites, diagnósticos e runs. A presença local permite conferir números; não torna esses dados disponíveis em um clone do GitHub.
 
-Fontes versionadas: [histórico e plano](https://github.com/PauloKutscher/TypeR/blob/bf54511d0be87091379c3509f2afb6f846576d33/plano.md), [motor](https://github.com/PauloKutscher/TypeR/blob/bf54511d0be87091379c3509f2afb6f846576d33/app_src/host.js), [captura](https://github.com/PauloKutscher/TypeR/blob/bf54511d0be87091379c3509f2afb6f846576d33/scripts/lab/measureCentering.jsx), [replay](https://github.com/PauloKutscher/TypeR/blob/bf54511d0be87091379c3509f2afb6f846576d33/scripts/lab/replayPartition.js) e [PR #2](https://github.com/PauloKutscher/TypeR/pull/2).
+Fontes versionadas: [histórico e plano](https://github.com/josesantos696867/TypeR/blob/bf54511d0be87091379c3509f2afb6f846576d33/plano.md), [motor](https://github.com/josesantos696867/TypeR/blob/bf54511d0be87091379c3509f2afb6f846576d33/app_src/host.js), [captura](https://github.com/josesantos696867/TypeR/blob/bf54511d0be87091379c3509f2afb6f846576d33/scripts/lab/measureCentering.jsx), [replay](https://github.com/josesantos696867/TypeR/blob/bf54511d0be87091379c3509f2afb6f846576d33/scripts/lab/replayPartition.js).
 
 #### 2. Estado consolidado e correções do histórico
 

@@ -554,7 +554,7 @@ if [ "$EDITION" = uxp ]; then
   else
     printf '  %s\n' "$MSG_UXP_DOWNLOAD"
     MSG_UXP_DAMAGED="The downloaded TypeR package does not match its checksum."
-    RELEASE="${TYPER_RELEASE_URL:-https://github.com/PauloKutscher/TypeR/releases/latest/download}"
+    RELEASE="${TYPER_RELEASE_URL:-https://github.com/josesantos696867/TypeR/releases/latest/download}"
     curl -fL --retry 2 --progress-bar -o "$WORK/TypeR-UXP.ccx" "$RELEASE/TypeR-UXP.ccx"
     # Checked against the release's checksum (older releases have none)
     if curl -fsSL --retry 2 -o "$WORK/TypeR-UXP.ccx.sha256" "$RELEASE/TypeR-UXP.ccx.sha256"; then

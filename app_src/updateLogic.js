@@ -43,7 +43,7 @@ const UXP_PACKAGE = "TypeR-UXP.ccx";
 const UXP_WINDOWS_PACKAGE = "UXP-Windows.ccx";
 
 // This fork prefixes release tags with v; the manifest version has no prefix.
-const windowsPackageUrl = (version) => "https://github.com/PauloKutscher/TypeR/releases/download/v" + String(version).replace(/^v/, "") + "/" + UXP_WINDOWS_PACKAGE;
+const windowsPackageUrl = (version) => "https://github.com/josesantos696867/TypeR/releases/download/v" + String(version).replace(/^v/, "") + "/" + UXP_WINDOWS_PACKAGE;
 
 // Only a built release asset is installable. The GitHub "source code" zipball
 // has no compiled app/ folder (webpack output), so installing it would leave a

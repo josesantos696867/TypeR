@@ -2,15 +2,15 @@
 
 ## Unreleased
 
-## 3.0.5.2 — PauloKutscher fork
+## 3.0.5.2
 
 - Keep keyboard focus in the UXP translation editor when a delayed focus restore would return it to Photoshop during editing.
 
-## 3.0.5.1 — PauloKutscher fork
+## 3.0.5.1
 
 - Detect pale gradients and patterns in Smart Paste's interior samples so text gets a stroke where it needs contrast. Plain white balloons stay unoutlined, and dark artwork behind text still gets a stroke.
 
-## 3.0.5 — PauloKutscher fork
+## 3.0.5
 
 - Preserve paragraph boxes in UXP Smart Paste when Photoshop's initial frame is too narrow.
 - Add a default smart stroke on mixed backgrounds for presets without a configured stroke. Sample the interior to ignore stray balloon borders.
@@ -18,7 +18,7 @@
 - Improve Center's optical target and use the shared contour split in UXP. Retry suspicious automatic wand selections only when the alternative can fit the text.
 
 
-## 3.0.4 — PauloKutscher fork
+## 3.0.4
 
 - Integrate the upstream development changes, including TypeR Studio, ZIP style imports, settings export, translations and UXP storage recovery.
 - Keep the fork’s chamber and frame in Center and refine the target with the upstream optical centre when both agree. The final CEP build passed the native Photoshop comparison.
@@ -26,29 +26,29 @@
 - Improve UXP keyboard focus and Caps Lock handling. Keep the native Windows keyboard addon and the in-panel fallback for unavailable WebViews.
 - Verify installer package checksums and keep the existing Windows update and recovery paths.
 
-## 3.0.3.7 — PauloKutscher fork
+## 3.0.3.7
 
 - Merge upstream `6f2e380`: add an in-panel fallback for refused or unavailable UXP WebViews and WebP import in UXP. Preserve the fork's native Windows keyboard addon and offline Windows package swap; omit the upstream DLL patch after Kaspersky detected and deleted its script during integration.
 - Restore visible, clickable smart-stroke checkboxes in the preset editor, keeping their saved values and defaults.
 
-## 3.0.3.6 — PauloKutscher fork
+## 3.0.3.6
 
 - Make preserving a preset's stroke on light backgrounds an explicit per-preset option, off by default. Smart stroke again removes strokes on light backgrounds unless opted in; mixed backgrounds and disabled Smart stroke retain their behavior.
 - Add per-preset dark-background stroke inversion, on by default: white text keeps the configured stroke in black at its original size. Turning the option off restores white text without a stroke. Missing, disabled and zero-sized strokes are not added.
 - Add an automatic font size (Beta) scale preference from 50–150%, defaulting to 85%. 100% restores the previous recommendation. Preserve the configured minimum, fit checks and page consistency without compounding the scale on later pastes. Beta remains opt-in.
 - Restore the native Windows UXP keyboard addon after Kaspersky reports involving the external TypeR Shortcuts.exe reader. Keep focus recovery, shortcut recording and side-button mappings. The package no longer carries or starts the Windows executable; the addon retires the old reader and removes its files on startup.
 
-## 3.0.3.5 — PauloKutscher fork
+## 3.0.3.5
 
 - Merge upstream through `537ab2b`: keyboard recording and mouse buttons, UXP startup recovery, connected-bubble reading order, tagged-style return, Markdown page headings and paste/preview performance fixes. Keep the fork's calibrated centres, page/PSD matching, optional box wrapping, automatic font sizing and four-part updater versions.
 - Use the updated bundled Windows keyboard reader while retaining the universal CCX's offline Windows package. Combine cleared-enumeration validation with the fork's explicit caps-off conversion, and recognize Markdown headings without losing Portuguese page markers.
 - Fix smart stroke removing a configured preset stroke on light backgrounds. Preserve the preset's stroke there, matching the disabled option; keep dark-background white text without a stroke, mixed-background handling and presets without strokes unchanged.
 
-## 3.0.3.4 — PauloKutscher fork
+## 3.0.3.4
 
 - Increase the automatic font sizing (Beta) page-reference variation from 5% to 12% by default. Add a configurable 0–100% field under Settings → Insertion → Smart paste → Automatic font size (Beta), persisted and exported with settings. Small bubbles may still shrink below this band to fit, respecting the existing minimum text size.
 
-## 3.0.3.3 — PauloKutscher fork
+## 3.0.3.3
 
 - Bundle the matching Windows native package inside the universal CCX. Opening it directly on Windows now prepares the keyboard addon offline instead of downloading an unpublished release; restart Photoshop to load it.
 - Add opt-in automatic font sizing (Beta). Estimate from measured speech and bubble geometry, prove fit with the existing solver, and keep comparable styles near the first successful paste on each page. Keep size, punctuation presets and the existing minimum-size preference retain priority.
@@ -56,17 +56,17 @@
 - Add smart stroke to presets, enabled by default with per-preset opt-out. Light backgrounds suppress the stroke, dark backgrounds use white text without a stroke, and mixed or uncertain backgrounds keep the configured stroke. Missing strokes are supported.
 - Reuse captured pixels and histograms with bounded sampling and tolerant tone thresholds. Auto clean thresholds remain unchanged.
 
-## 3.0.3.2 — PauloKutscher fork
+## 3.0.3.2
 
 - Fix Windows offline installation rejecting four-part UXP and CEP versions. Add native installation regressions for both editions.
 
-## 3.0.3.1 — PauloKutscher fork
+## 3.0.3.1
 
 - Integrate upstream 5654de3 and 30860ad: preserve clicked layers after temporary history reads, restore Photoshop focus after UXP document changes, and diagnose missing WebView2 runtimes.
 - Preserve the fork's folder placement, Auto clean ordering, imported presets, fractional punctuation scale and optional box wrapping (off by default).
 - Accept four-part versions when validating CEP release archives.
 
-## 3.0.3 — PauloKutscher fork
+## 3.0.3
 
 - Add an optional Smart Paste text-box wrapping mode. It keeps the original text without solver-inserted line breaks, while retaining automatic white text on black bubbles, connected-bubble distribution, rich formatting and Auto clean. It is off by default; existing profiles retain contour-based layout.
 - Add ×1.5 to the punctuation-only size multiplier and preserve fractional values when editing, exporting and importing styles.
@@ -74,7 +74,7 @@
 - Fix direction handling shared by preset application, TextShapeR and classic paste fallback, and normalize imported caps-off styles before sending them to Photoshop.
 - Recognize and numerically compare four-part release versions in the updater. This release uses 3.0.3 so existing 3.0.2 clients can discover it.
 
-## 3.0.2 — PauloKutscher fork (rebuild)
+## 3.0.2 (rebuild)
 
 - Keep pasted text inside the selected folder, including empty and nested folders, in UXP and CEP. Raise it before the folder's first child rather than moving it to the document root.
 - Preserve unclipping and the Auto clean fixes: text remains above `TypeR Clean`, including multi-bubble pastes and documents with a background layer. Cover both regressions with simulated layer ownership and stack-order tests.
@@ -106,12 +106,12 @@
 - Windows: mice whose side buttons send the browser's Back and Forward keys instead of the usual mouse buttons 4 and 5 can now set them as shortcuts, in both panels and in the shortcut recorder.
 - Windows installer: an inventory (`app/package.sha256`) with a byte order mark, Windows line endings or blank lines, as an unzip tool or an editor can leave it, no longer stops the installation with "Invalid package inventory", and when a line is really wrong the error says which one.
 
-## 3.0.1 — PauloKutscher fork
+## 3.0.1
 
 - Integrate upstream UXP and Smart Paste while retaining the fork's calibrated balloon geometry, document/selection tracking, font preview cache, Markdown fixes and Windows key fallback.
 - Share centroid/cusp geometry with UXP Align and retain the calibrated 0.5 px contour precision. Keep mixed character and paragraph formatting on size changes.
 - Port batch TextShapeR training reads by layer ID to UXP; retain cancellation and stale-layer protection.
-- Adopt the new TextShapeR learner after comparing old, upstream and integrated engines. See [evaluation, installation and validation](https://github.com/PauloKutscher/TypeR/blob/v3.0.1/docs/release-3.0.1.md) for results and limitations.
+- Adopt the new TextShapeR learner after comparing old, upstream and integrated engines. See [evaluation, installation and validation](./docs/release-3.0.1.md) for results and limitations.
 - Keep version 3.0.1 across runtime/packages and direct updates to this fork. Replace the obsolete host-concatenation dependency with Webpack's own asset API.
 
 ## 3.0.1
@@ -143,7 +143,7 @@
 - Install updates from the panel through Creative Cloud's plugin installer, or by hand when it is missing or fails. Through the installer, the panel reloads with the new version without restarting Photoshop.
 - The UXP plugin no longer needs Creative Cloud: without its plugin installer, the installers, the panel's updates and the switch from Legacy extract the package and register it in Photoshop themselves, and Photoshop loads it at its next start.
 - The installers start with a menu to choose the new TypeR (UXP) or the Legacy (CEP) version with the arrow keys. It finds the installed Photoshop and marks the version made for it as recommended. The release archive contains the UXP plugin, so it installs offline.
-- Install in one command: `curl -fsSL https://raw.githubusercontent.com/PauloKutscher/TypeR/develop/get.sh | bash` on macOS, `irm https://raw.githubusercontent.com/ScanR/TypeR/master/get.ps1 | iex` on Windows. The archive also has `install_mac.command` to double-click on macOS, and its macOS scripts no longer need `chmod`.
+- Install in one command: `curl -fsSL https://raw.githubusercontent.com/josesantos696867/TypeR/develop/get.sh | bash` on macOS, `irm https://raw.githubusercontent.com/ScanR/TypeR/master/get.ps1 | iex` on Windows. The archive also has `install_mac.command` to double-click on macOS, and its macOS scripts no longer need `chmod`.
 - A Finder `.DS_Store` file no longer breaks a release build or the Legacy installation on macOS.
 - The installers no longer call Creative Cloud's plugin installer when the Creative Cloud app is missing, and stop waiting for it after a minute. On Windows, an installer that cannot start now falls back to the direct installation instead of failing.
 - The Legacy panel first offers the switch to the new TypeR (UXP), before What's new, when Photoshop can run it (2025 or later): one click installs it, and it imports the styles, profiles and settings.

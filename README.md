@@ -16,14 +16,14 @@
   ·
   <a href="https://typer.hayasaku.fr/web">Web version</a>
   ·
-  <a href="https://github.com/PauloKutscher/TypeR/releases">Release notes</a>
+  <a href="https://github.com/josesantos696867/TypeR/releases">Release notes</a>
   ·
   <a href="https://discord.com/invite/Pdmfmqk">Discord</a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/PauloKutscher/TypeR/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/PauloKutscher/TypeR?style=flat-square&color=4c8bf5"></a>
-  <a href="https://github.com/PauloKutscher/TypeR/releases"><img alt="GitHub downloads" src="https://img.shields.io/github/downloads/PauloKutscher/TypeR/total?style=flat-square&color=54b689"></a>
+  <a href="https://github.com/josesantos696867/TypeR/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/josesantos696867/TypeR?style=flat-square&color=4c8bf5"></a>
+  <a href="https://github.com/josesantos696867/TypeR/releases"><img alt="GitHub downloads" src="https://img.shields.io/github/downloads/josesantos696867/TypeR/total?style=flat-square&color=54b689"></a>
   <img alt="Adobe Photoshop 2025+, Legacy CC 2015+" src="https://img.shields.io/badge/Photoshop-2025%2B%20%7C%20Legacy%20CC%202015%2B-31A8FF?style=flat-square&logo=adobephotoshop&logoColor=white">
   <img alt="Windows and macOS" src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS-6f7785?style=flat-square">
   <a href="./LICENSE.md"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-f0b429?style=flat-square"></a>
@@ -153,17 +153,17 @@ Close Photoshop before installing. This fork provides the verified offline insta
 
 On Windows:
 
-1. [Download `TypeR.zip`](https://github.com/PauloKutscher/TypeR/releases/latest/download/TypeR.zip) and extract the entire archive.
+1. [Download `TypeR.zip`](https://github.com/josesantos696867/TypeR/releases/latest/download/TypeR.zip) and extract the entire archive.
 2. Close Photoshop.
 3. Double-click `install_win.cmd`, choose **UXP**, and press Enter. Start Photoshop and open **Plugins → TypeR → TypeR**.
 
 On macOS, in **Terminal**:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/PauloKutscher/TypeR/develop/get.sh | bash
+curl -fsSL https://raw.githubusercontent.com/josesantos696867/TypeR/develop/get.sh | bash
 ```
 
-The installer finds your Photoshop and marks the version made for it as recommended. Choose with the arrow keys and press Enter. Creative Cloud is optional: without it, the plugin is installed directly and appears the next time Photoshop starts. With Creative Cloud, double-click the package for your system: [`UXP-Windows.ccx`](https://github.com/PauloKutscher/TypeR/releases/latest/download/UXP-Windows.ccx) on Windows or [`TypeR-UXP.ccx`](https://github.com/PauloKutscher/TypeR/releases/latest/download/TypeR-UXP.ccx) on macOS. Windows shortcuts use the native UXP addon, without a separate Windows executable; Settings → Debug shows detected keys and reader errors. Users upgrading from UXP 3.0.0 should use the offline installer or the correct platform CCX for this first upgrade; its old updater does not distinguish platform packages.
+The installer finds your Photoshop and marks the version made for it as recommended. Choose with the arrow keys and press Enter. Creative Cloud is optional: without it, the plugin is installed directly and appears the next time Photoshop starts. With Creative Cloud, double-click the package for your system: [`UXP-Windows.ccx`](https://github.com/josesantos696867/TypeR/releases/latest/download/UXP-Windows.ccx) on Windows or [`TypeR-UXP.ccx`](https://github.com/josesantos696867/TypeR/releases/latest/download/TypeR-UXP.ccx) on macOS. Windows shortcuts use the native UXP addon, without a separate Windows executable; Settings → Debug shows detected keys and reader errors. Users upgrading from UXP 3.0.0 should use the offline installer or the correct platform CCX for this first upgrade; its old updater does not distinguish platform packages.
 
 ### Coming from Legacy
 
@@ -184,7 +184,7 @@ TypeR checks for updates when it starts and installs them from the panel, or by 
 <details>
 <summary><strong>Install from the archive, offline</strong></summary>
 
-1. [Download the latest `TypeR.zip`](https://github.com/PauloKutscher/TypeR/releases/latest/download/TypeR.zip) and extract it completely.
+1. [Download the latest `TypeR.zip`](https://github.com/josesantos696867/TypeR/releases/latest/download/TypeR.zip) and extract it completely.
 2. Close Photoshop.
 3. Run the installer and choose a version with the arrow keys and Enter:
    - Windows: double-click `install_win.cmd`.

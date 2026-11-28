@@ -929,7 +929,7 @@ if ($Edition -eq 'uxp') {
             Write-Host "  $msg_uxp_download"
             [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
             $ProgressPreference = 'SilentlyContinue'
-            $Release = if ($env:TYPER_RELEASE_URL) { $env:TYPER_RELEASE_URL } else { 'https://github.com/PauloKutscher/TypeR/releases/latest/download' }
+            $Release = if ($env:TYPER_RELEASE_URL) { $env:TYPER_RELEASE_URL } else { 'https://github.com/josesantos696867/TypeR/releases/latest/download' }
             Invoke-WebRequest -UseBasicParsing -Uri "$Release/UXP-Windows.ccx" -OutFile $Work -TimeoutSec 180
             # Checked against the release's checksum (older releases have none)
             $Expected = $null

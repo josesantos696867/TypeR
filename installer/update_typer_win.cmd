@@ -19,7 +19,7 @@ exit /b %UPDATE_EXIT_CODE%
 $OutputEncoding = New-Object System.Text.UTF8Encoding
 $ErrorActionPreference = "Stop"
 
-$ReleaseUrl = "https://github.com/PauloKutscher/TypeR/releases/latest/download/TypeR.zip"
+$ReleaseUrl = "https://github.com/josesantos696867/TypeR/releases/latest/download/TypeR.zip"
 $ScriptDir = $env:TYPER_UPDATE_DIR.TrimEnd("\")
 $TargetDir = if ($env:TYPER_UPDATE_TARGET) {
     [System.IO.Path]::GetFullPath($env:TYPER_UPDATE_TARGET)
