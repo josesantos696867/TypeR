@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 3.0.5.3
+
+- Add configurable shortcuts to select any preset in the user's library. Add more bindings under Settings → Shortcuts.
+- Add an option to disable standard and discretionary ligatures when inserting punctuation-only text in any paste mode. The option is off by default and works alongside the punctuation size multiplier.
+
 ## 3.0.5.2
 
 - Keep keyboard focus in the UXP translation editor when a delayed focus restore would return it to Photoshop during editing.
