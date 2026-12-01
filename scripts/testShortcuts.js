@@ -568,6 +568,7 @@ const defaultShortcuts = commandModule.exports.getDefaultShortcuts();
     { styleId: "missing", keys: ["1"] },
     { styleId: "thought", keys: ["1"] },
     { styleId: "shout", keys: ["CTRL", "2"] },
+    { styleId: "main", keys: ["CTRL", "ALT", "3"] },
   ];
   const selected = [];
   const press = (keys) => matchKeys(keys, defaultShortcuts, false, presets, styles)
@@ -576,11 +577,47 @@ const defaultShortcuts = commandModule.exports.getDefaultShortcuts();
   press(["CTRL", "1"]);
   press(["2"]);
   press(["CTRL", "2"]);
-  assert.deepStrictEqual(selected, ["thought", "shout"], "shortcuts select existing presets across folders with the configured modifiers");
+  press(["CTRL", "ALT", "3"]);
+  assert.deepStrictEqual(selected, ["thought", "shout", "main"], "shortcuts select existing presets across folders with the configured modifiers");
   assert.strictEqual(matchKeys(["CTRL", "2"], { ...defaultShortcuts, next: ["CTRL", "2"] }, false, presets, styles).id, "next");
+  assert.strictEqual(matchKeys(["CTRL", "ALT", "3"], defaultShortcuts, false, presets, styles).preset, true);
   const numpad = [{ styleId: "thought", keys: ["NUMPAD1"] }, { styleId: "shout", keys: ["2"] }];
   assert.strictEqual(matchKeys(["NUMPAD1"], defaultShortcuts, false, numpad, styles).preset, true);
   assert.strictEqual(matchKeys(["2"], defaultShortcuts, false, numpad, styles).preset, true);
+}
+{
+  const domStart = hotkeySource.indexOf("const getDomModifierKeys");
+  const domEnd = hotkeySource.indexOf("// Mouse bindings");
+  assert(domStart !== -1 && domEnd > domStart, "Could not extract DOM shortcut key helpers");
+  const { getDomShortcutKeys } = new Function(
+    "MODIFIER_KEYS",
+    `${hotkeySource.slice(domStart, domEnd)}\nreturn { getDomShortcutKeys };`
+  )( ["WIN", "CTRL", "ALT", "SHIFT"] );
+  assert.deepStrictEqual(
+    getDomShortcutKeys({ key: "1", code: "Digit1", ctrlKey: true, metaKey: false, altKey: false, shiftKey: false }),
+    ["CTRL", "1"],
+    "A regular key keeps its modifier and host key name"
+  );
+  assert.deepStrictEqual(
+    getDomShortcutKeys({ key: "3", code: "Digit3", ctrlKey: true, metaKey: false, altKey: true, shiftKey: false }),
+    ["CTRL", "ALT", "3"],
+    "A preset can use two modifiers and a main key"
+  );
+  assert.deepStrictEqual(
+    getDomShortcutKeys({ key: "1", code: "Numpad1", ctrlKey: false, metaKey: false, altKey: false, shiftKey: false }),
+    ["NUMPAD1"],
+    "A numpad key keeps its location"
+  );
+  assert.deepStrictEqual(
+    getDomShortcutKeys({ key: "1", code: "", location: 3, ctrlKey: true, metaKey: false, altKey: true, shiftKey: false }),
+    ["CTRL", "ALT", "NUMPAD1"],
+    "A legacy numpad event keeps two modifiers"
+  );
+  assert.deepStrictEqual(
+    getDomShortcutKeys({ key: "Control", code: "ControlLeft", ctrlKey: true, metaKey: false, altKey: false, shiftKey: false }),
+    ["CTRL"],
+    "A modifier key is not recorded as a second main key"
+  );
 }
 {
   const loadContext = require("./helpers/loadContext");

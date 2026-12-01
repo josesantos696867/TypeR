@@ -88,6 +88,35 @@ const getDomModifierKeys = (e) => {
   return keys;
 };
 
+const DOM_KEY_NAMES = {
+  " ": "SPACE",
+  "+": "PLUS",
+  "=": "EQUAL",
+  "-": "MINUS",
+  "/": "DIVIDE",
+  "*": "MULTIPLY",
+  BrowserBack: "MOUSE4",
+  BrowserForward: "MOUSE5",
+};
+const DOM_MODIFIER_NAMES = ["Meta", "Control", "Alt", "Shift", "AltGraph", "CapsLock", "Dead", "Process"];
+
+const getDomShortcutKeys = (e) => {
+  const keys = getDomModifierKeys(e);
+  const code = String(e.code || "");
+  const numpad = /^Numpad([1-9])$/.exec(code);
+  const legacyNumpad = !numpad && e.location === 3 ? /^([1-9])$/.exec(String(e.key || "")) : null;
+  const numpadKey = numpad || legacyNumpad;
+  if (numpadKey) {
+    keys.push("NUMPAD" + numpadKey[1]);
+    return keys;
+  }
+  if (e.key && !DOM_MODIFIER_NAMES.includes(e.key) && !MODIFIER_KEYS.includes(String(e.key).toUpperCase())) {
+    const key = DOM_KEY_NAMES[e.key] || String(e.key).toUpperCase();
+    keys.push(key);
+  }
+  return keys;
+};
+
 // Mouse bindings are matched on their own so the mouse path can only ever add
 // behavior: a keyboard-only binding whose modifiers happen to be held during a
 // click (e.g. WIN+CTRL) must not fire a second time through here.
@@ -283,8 +312,21 @@ const HotkeysListner = React.memo(function HotkeysListner() {
         requestModalClose(() => context.dispatch({ type: "setModal" }));
       }
       syncKeepSizeHeld(context, getDomModifierKeys(e));
-      if (!e.repeat && !isBlockingModal(context.getState().modalType) && !isFormFieldActive() && getDomModifierKeys(e).length === 0 && (e.location === 3 || /^Numpad[1-9]$/.test(e.code || ''))) {
-        const state = context.getState();
+      if (e.repeat || isBlockingModal(context.getState().modalType) || isFormFieldActive()) return;
+      const state = context.getState();
+      const domKeys = getDomShortcutKeys(e);
+      const numpad = /^NUMPAD([1-9])$/.exec(domKeys[domKeys.length - 1] || "");
+      const presetCommands = [domKeys];
+      if (numpad) presetCommands.push(getDomModifierKeys(e).concat(numpad[1]));
+      const presetCommand = presetCommands
+        .map((keys) => matchBinding(keys, state.shortcut, false, state.presetShortcuts, state.styles))
+        .find((command) => command && command.preset);
+      if (presetCommand && presetCommand.preset) {
+        e.preventDefault();
+        gateRef.current.press(presetCommand, runCommand(presetCommand, getCommandOptions(domKeys, state.shortcut)));
+        return;
+      }
+      if (getDomModifierKeys(e).length === 0 && (e.location === 3 || /^Numpad[1-9]$/.test(e.code || ''))) {
         // Chromium 41 (CC 2015-2017) has neither event.code nor event.key
         const numpadKey = e.code || (e.key ? 'NUMPAD' + e.key : (e.keyCode >= 97 && e.keyCode <= 105 ? 'NUMPAD' + (e.keyCode - 96) : ''));
         const digit = /^NUMPAD([1-9])$/i.exec(numpadKey);
