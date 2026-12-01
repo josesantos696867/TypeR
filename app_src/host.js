@@ -529,6 +529,15 @@ function _isPunctuationOnlyText(text) {
   return typeof text === "string" && /^[!?.,;:'"()\[\]~\-\u00A1\u00AB\u00BB\u00BF\u060C\u061B\u061F\u2013\u2014\u2018\u2019\u201C\u201D\u2026\u203C\u203D\u2047\u2048\u2049\u3001\u3002\u301C\uFF01\uFF1F\uFF5E]+$/.test(text.replace(/[\s\u00A0\u202F]+/g, ""));
 }
 
+function _disableLigaturesInRanges(ranges) {
+  for (var i = 0; ranges && i < ranges.length; i++) {
+    var textStyle = ranges[i] && ranges[i].textStyle;
+    if (!textStyle) continue;
+    textStyle.ligature = false;
+    textStyle.altligature = false;
+  }
+}
+
 // Style option: a line made only of punctuation ("?!", "!!") is set larger.
 // Returns a copy, since one style can serve several selected layers
 function _scaleStyleForPunctuationOnlyText(style, text) {
@@ -3056,6 +3065,9 @@ function _createAndSetLayerText(data, width, height) {
   style.textProps.layerText.textStyleRange[0].to = data.text.length;
   style.textProps.layerText.paragraphStyleRange[0].to = data.text.length;
   _applyRichTextRanges(style.textProps, data.richTextRuns, data.text.length);
+  if (data.disablePunctuationLigatures === true && _isPunctuationOnlyText(data.text)) {
+    _disableLigaturesInRanges(style.textProps.layerText.textStyleRange);
+  }
   var sizeProp = style.textProps.layerText.textStyleRange[0].textStyle.size;
   if (typeof sizeProp !== "number") {
     try {
@@ -3197,6 +3209,21 @@ function _forEachSelectedLayer(action) {
 /* ============ full methods for suspendHistory ============ */
 /* ========================================================= */
 
+function _disableCurrentTextLigatures() {
+  var reference = new ActionReference();
+  reference.putProperty(charID.Property, charID.TextStyle);
+  reference.putEnumerated(charID.TextLayer, charID.Ordinal, charID.Target);
+
+  var textStyle = new ActionDescriptor();
+  textStyle.putBoolean(stringIDToTypeID("ligature"), false);
+  textStyle.putBoolean(stringIDToTypeID("altligature"), false);
+
+  var descriptor = new ActionDescriptor();
+  descriptor.putReference(charID.Null, reference);
+  descriptor.putObject(charID.To, charID.TextStyle, textStyle);
+  executeAction(charID.Set, descriptor, DialogModes.NO);
+}
+
 function _setActiveLayerText() {
   var state = _hostState.setActiveLayerText;
   var payload = state.data;
@@ -3211,6 +3238,7 @@ function _setActiveLayerText() {
     return;
   }
   var dataText = payload.text;
+  var disableLigatures = payload.disablePunctuationLigatures === true && _isPunctuationOnlyText(dataText);
   var baseStyle = payload.style
     ? _resolveStyleSizeForDocument(_clone(payload.style))
     : payload.style;
@@ -3220,11 +3248,12 @@ function _setActiveLayerText() {
 
   // "Paste text to the current layer" is deliberately content-only. Assigning
   // contents directly avoids writing any font, size, paragraph, text-box or
-  // position property. Only a right-to-left panel also sets the direction,
-  // so Arabic text never stays in a left-to-right layer.
+  // position property. RTL direction and the punctuation preference apply
+  // to the resulting text when requested.
   if (payload.contentOnly && (!dataRuns || !dataRuns.length)) {
     _forEachSelectedLayer(function () {
       app.activeDocument.activeLayer.textItem.contents = _normalizeTextKey(dataText);
+      if (disableLigatures) _disableCurrentTextLigatures();
       if (payload.direction === "rtl") _applyTextDirection("rtl");
     });
     state.result = "";
@@ -3297,6 +3326,7 @@ function _setActiveLayerText() {
       newTextParams.layerText.paragraphStyleRange[0].to = text.length;
       targetTextLength = text.length;
     }
+    if (disableLigatures) _disableLigaturesInRanges(newTextParams.layerText.textStyleRange);
     var retainedShape = oldTextParams.layerText.textShape && oldTextParams.layerText.textShape[0];
     if (isPoint && retainedShape && retainedShape.bounds) {
       var oldTextStyle = oldTextParams.layerText.textStyleRange &&
@@ -3517,6 +3547,9 @@ function _setTextShapeRText() {
     newTextParams.layerText.paragraphStyleRange = [{ from: 0, to: dataText.length, paragraphStyle: newParagraphStyle }];
 
     _applyRichTextRanges(newTextParams, payload.richTextRuns, dataText.length);
+    if (payload.disablePunctuationLigatures === true && _isPunctuationOnlyText(dataText)) {
+      _disableLigaturesInRanges(newTextParams.layerText.textStyleRange);
+    }
 
     // Carried over verbatim: dropping these made Photoshop reinterpret the
     // size unit (text size jumps) and reset the anti-aliasing mode
@@ -6652,7 +6685,10 @@ function _createTextLayersInStoredSelections() {
       }
 
       // Create the text layer.
-      var data = { text: text, style: style, direction: state.data.direction, richTextRuns: textRuns, textSizeOverride: textSizeOverride };
+      var data = {
+        text: text, style: style, direction: state.data.direction, richTextRuns: textRuns,
+        textSizeOverride: textSizeOverride, disablePunctuationLigatures: state.data.disablePunctuationLigatures
+      };
       dimensions = _punctuationOnlyBoxDimensions(dimensions, data);
       _createAndSetLayerText(data, dimensions.width, dimensions.height);
 

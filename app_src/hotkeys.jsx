@@ -34,19 +34,33 @@ const isModifierChord = (ref) => Array.isArray(ref) && ref.length > 0 && ref.eve
 // modifiers. Pick the most specific match instead of the first one.
 // Bindings made of modifiers only and the others run at different times (see
 // createModifierChordTracker), so the caller picks one of the two kinds.
-const matchBinding = (state, shortcut, modifierChords) => {
+const matchShortcutBinding = (state, shortcut, acceptsKeys, presets = [], styles = []) => {
   let best = null;
   let bestLength = 0;
   shortcutCommands.forEach((command) => {
     if (command.modifierOnly) return;
     const ref = shortcut[command.id];
-    if (isModifierChord(ref) === modifierChords && checkShortcut(state, ref) && ref.length > bestLength) {
+    if (acceptsKeys(ref) && checkShortcut(state, ref) && ref.length > bestLength) {
       best = command;
       bestLength = ref.length;
     }
   });
+  presets.forEach(({ styleId, keys }) => {
+    if (keys.length <= bestLength || !acceptsKeys(keys) || !checkShortcut(state, keys)) return;
+    if (MODIFIER_KEYS.some((key) => state.includes(key) && !keys.includes(key))) return;
+    if (!styles.some((style) => style.id === styleId)) return;
+    bestLength = keys.length;
+    best = {
+      preset: true,
+      repeatDelay: 0,
+      handler: (ctx) => ctx.dispatch({ type: "setCurrentStyleId", id: styleId, reveal: true }),
+    };
+  });
   return best;
 };
+
+const matchBinding = (state, shortcut, modifierChords, presets, styles) =>
+  matchShortcutBinding(state, shortcut, (keys) => isModifierChord(keys) === modifierChords, presets, styles);
 
 const getCommandOptions = (state, shortcut) => ({
   preserveActiveTextSize: checkShortcut(state, shortcut.keepTextSize),
@@ -80,19 +94,8 @@ const getDomModifierKeys = (e) => {
 const MOUSE_KEYS = ["MOUSE4", "MOUSE5"];
 const hasMouseKey = (ref) => Array.isArray(ref) && ref.some((key) => MOUSE_KEYS.includes(key));
 
-const matchMouseBinding = (state, shortcut) => {
-  let best = null;
-  let bestLength = 0;
-  shortcutCommands.forEach((command) => {
-    if (command.modifierOnly) return;
-    const ref = shortcut[command.id];
-    if (hasMouseKey(ref) && checkShortcut(state, ref) && ref.length > bestLength) {
-      best = command;
-      bestLength = ref.length;
-    }
-  });
-  return best;
-};
+const matchMouseBinding = (state, shortcut, presets, styles) =>
+  matchShortcutBinding(state, shortcut, hasMouseKey, presets, styles);
 
 // The user types in the panel: a field has the focus and so has the panel.
 // A textarea keeps document.activeElement after the user goes back to the
@@ -224,7 +227,7 @@ const HotkeysListner = React.memo(function HotkeysListner() {
     // next press of that chord is lost
     const checkState = (state, canFire = true) => {
       if (!state) return;
-      const shortcut = context.getState().shortcut;
+      const { shortcut, presetShortcuts, styles } = context.getState();
       const realState = state.split("a");
       realState.shift();
       realState.pop();
@@ -236,10 +239,10 @@ const HotkeysListner = React.memo(function HotkeysListner() {
       }
       const chord = chordRef.current.update(realState);
       if (chord && canFire) {
-        const chordCommand = matchBinding(chord, shortcut, true);
+        const chordCommand = matchBinding(chord, shortcut, true, presetShortcuts, styles);
         if (chordCommand) gateRef.current.press(chordCommand, runCommand(chordCommand, getCommandOptions(chord, shortcut)), true);
       }
-      const command = matchBinding(realState, shortcut, false);
+      const command = matchBinding(realState, shortcut, false, presetShortcuts, styles);
       if (!command) {
         gateRef.current.release();
         return;
@@ -284,6 +287,18 @@ const HotkeysListner = React.memo(function HotkeysListner() {
         const state = context.getState();
         // Chromium 41 (CC 2015-2017) has neither event.code nor event.key
         const numpadKey = e.code || (e.key ? 'NUMPAD' + e.key : (e.keyCode >= 97 && e.keyCode <= 105 ? 'NUMPAD' + (e.keyCode - 96) : ''));
+        const digit = /^NUMPAD([1-9])$/i.exec(numpadKey);
+        if (digit) {
+          const numpadCandidates = [numpadKey.toUpperCase(), digit[1]];
+          for (let i = 0; i < numpadCandidates.length; i++) {
+            const command = matchBinding([numpadCandidates[i]], state.shortcut, false, state.presetShortcuts, state.styles);
+            if (command && command.preset) {
+              e.preventDefault();
+              gateRef.current.press(command, runCommand(command));
+              return;
+            }
+          }
+        }
         const styleId = getNumpadStyleId(state.styles, state.currentStyleId, [numpadKey]);
         if (styleId !== null) {
           e.preventDefault();
@@ -325,7 +340,7 @@ const HotkeysListner = React.memo(function HotkeysListner() {
       // No isFormFieldActive() guard: a side button never types a character,
       // and the panel's textarea usually holds focus while the user works
       if (isBlockingModal(ctxState.modalType)) return;
-      const command = matchMouseBinding(state, ctxState.shortcut);
+      const command = matchMouseBinding(state, ctxState.shortcut, ctxState.presetShortcuts, ctxState.styles);
       if (!command) return;
       gateRef.current.press(command, runCommand(command, getCommandOptions(state, ctxState.shortcut)), true);
     });

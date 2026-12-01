@@ -519,6 +519,9 @@ const getTypeRSelectionSnapshot = (callback = () => {}) => {
 };
 
 const isMarkdownEnabled = () => readStorage("interpretMarkdown") !== false;
+const punctuationPasteOptions = () => readStorage("disablePunctuationLigatures") === true
+  ? { disablePunctuationLigatures: true }
+  : {};
 
 const buildRichTextPayload = (text, allowMarkdown = isMarkdownEnabled()) => {
   if (typeof text !== "string" || !allowMarkdown) {
@@ -543,22 +546,14 @@ const setActiveLayerText = (text, style, direction, callback = () => {}, options
     return false;
   }
   const parsed = buildRichTextPayload(text);
-  const contentOnly = !style;
-  const data = JSON.stringify(contentOnly
-    ? {
-        text: parsed.text,
-        style: null,
-        contentOnly: true,
-        direction,
-        richTextRuns: parsed.richTextRuns,
-      }
-    : {
-        text: parsed.text,
-        style,
-        direction,
-        richTextRuns: parsed.richTextRuns,
-        preserveActiveTextSize: options.preserveActiveTextSize === true,
-      });
+  const data = JSON.stringify({
+    text: parsed.text,
+    style: style || null,
+    direction,
+    richTextRuns: parsed.richTextRuns,
+    ...(style ? { preserveActiveTextSize: options.preserveActiveTextSize === true } : { contentOnly: true }),
+    ...punctuationPasteOptions(),
+  });
   csInterface.evalScript("setActiveLayerText(" + data + ")", trackHostAction((error) => {
     if (error) nativeAlert(locale.errorNoTextLayer, locale.errorTitle, true);
     // A style applied to the layer, its text kept (style list, shortcut)
@@ -574,6 +569,7 @@ const setSelectedTextLayers = (items, direction, callback = () => {}, restoreLay
     return false;
   }
 
+  const punctuationOptions = punctuationPasteOptions();
   const normalizedItems = items.map((item) => {
     const parsed = buildRichTextPayload(item.text);
     return {
@@ -583,6 +579,7 @@ const setSelectedTextLayers = (items, direction, callback = () => {}, restoreLay
       direction,
       richTextRuns: parsed.richTextRuns,
       preserveActiveTextSize: options.preserveActiveTextSize === true,
+      ...punctuationOptions,
     };
   });
   const data = JSON.stringify({
@@ -610,6 +607,7 @@ const setLayerTextFast = (text, layerSnapshotStyle, direction, callback = () => 
     direction,
     richTextRuns: parsed.richTextRuns,
     layerId: typeof layerId === "number" ? layerId : null,
+    ...punctuationPasteOptions(),
   });
   csInterface.evalScript("setTextShapeRLayerText(" + data + ")", trackHostAction((error) => {
     // "staleLayer" means Photoshop moved on to another layer while the panel
@@ -825,6 +823,7 @@ const createTextLayerInSelection = (text, style, pointText, padding, direction, 
     richTextRuns: parsed.richTextRuns,
     preserveActiveTextSize: options.preserveActiveTextSize === true,
     ...autoCenterFields(options),
+    ...punctuationPasteOptions(),
   });
   csInterface.evalScript("createTextLayerInSelection(" + data + ", " + resolvedPointText + ")", trackHostAction((error) => {
     if (error === "smallSelection") nativeAlert(locale.errorSmallSelection, locale.errorTitle, true);
@@ -868,6 +867,7 @@ const createTextLayersInStoredSelections = (texts, styles, selections, pointText
     direction,
     preserveActiveTextSize: options.preserveActiveTextSize === true,
     ...autoCenterFields(options),
+    ...punctuationPasteOptions(),
   });
   csInterface.evalScript("createTextLayersInStoredSelections(" + data + ", " + !!pointText + ")", trackHostAction((error) => {
     if (error === "smallSelection") nativeAlert(locale.errorSmallSelection, locale.errorTitle, true);

@@ -350,6 +350,16 @@ const linesInside = (session) => {
   }, adapterFor(input));
   assert.ok(Math.abs((await pasteIn(ovalInput, "?!")).sessions[0].text.size - 72) < 1e-6, "tripled in a large bubble");
   assert.ok(Math.abs((await pasteIn(ovalInput, "Bonjour.")).sessions[0].text.size - 24) < 1e-6, "text keeps the style size");
+  const presetTextStyle = shouting.textProps.layerText.textStyleRange[0].textStyle;
+  Object.assign(presetTextStyle, { ligature: true, altligature: true, contextualLigatures: true });
+  for (const [text, enabled, expected] of [["...", false, true], ["...", true, false], ["Bonjour.", true, true]]) {
+    const rendered = (await pasteIn(ovalInput, text, { disablePunctuationLigatures: enabled })).sessions[0].text;
+    assert.ok(rendered.params.layerText.textStyleRange.every(({ textStyle }) =>
+      textStyle.ligature === expected && textStyle.altligature === expected && textStyle.contextualLigatures === true));
+    if (text === "...") assert.ok(Math.abs(rendered.size - 72) < 1e-6, "ligature preference preserves punctuation scale");
+  }
+  assert.strictEqual(presetTextStyle.ligature, true, "smart paste never changes the saved ligatures");
+  assert.strictEqual(presetTextStyle.altligature, true, "smart paste never changes the saved discretionary ligatures");
   const fractional = await prepareSmartPaste({
     trigger: { source: "wand" }, lines: [line("?!", { ...shouting, punctuationOnlyScale: 1.5 })], roleStyles: {},
     settings: { hyphenation: "off" },

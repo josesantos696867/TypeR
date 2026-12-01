@@ -10,6 +10,7 @@ const { serializeStyle, validateImportData } = load("app_src/librarySerializatio
 {
   const { initial } = loadContext({});
   assert.strictEqual(initial.smartPaste, true, "smart paste is on by default");
+  assert.strictEqual(initial.disablePunctuationLigatures, false);
   assert.strictEqual(initial.pasteOnClick, false);
   assert.strictEqual(initial.smartPasteAutoClean, false);
   assert.strictEqual(initial.smartPasteDistribute, true);
@@ -21,6 +22,13 @@ const { serializeStyle, validateImportData } = load("app_src/librarySerializatio
   assert.strictEqual(initial.smartPasteHyphenation, "auto");
   assert.deepStrictEqual(initial.refontRules, []);
   assert.strictEqual(initial.notice, null);
+}
+
+{
+  const { initial, reducer, writes } = loadContext({});
+  const enabled = reducer(initial, { type: "setDisablePunctuationLigatures", value: true });
+  assert.strictEqual(loadContext(writes[writes.length - 1][0]).initial.disablePunctuationLigatures, true);
+  assert.strictEqual(reducer(enabled, { type: "import", data: { disablePunctuationLigatures: false } }).disablePunctuationLigatures, false);
 }
 
 // Stored values

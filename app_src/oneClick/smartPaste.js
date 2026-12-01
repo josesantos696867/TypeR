@@ -28,6 +28,8 @@ import { breakPointsFor } from "./hyphenation";
 import { clearGeometryCaches } from "./geometry";
 import { applySmartStroke } from "./smartStroke";
 import { autoSizePageKey, readAutoSizeReference, normalizeAutoSizeScale } from "./autoFontSize";
+import { isPunctuationOnlyText, disableLigaturesInRanges } from "./punctuationText";
+export { isPunctuationOnlyText };
 
 const clone = (value) => JSON.parse(JSON.stringify(value));
 
@@ -67,9 +69,6 @@ export const resolveStyleSizeForPage = (style, pageWidth) => {
   if (ranges[0].textStyle.impliedFontSize != null) ranges[0].textStyle.impliedFontSize = selectedSize;
   return style;
 };
-
-// A line made only of punctuation, as the hosts do
-export const isPunctuationOnlyText = (text) => typeof text === "string" && /^[!?.,;:'"()\[\]~\-\u00A1\u00AB\u00BB\u00BF\u060C\u061B\u061F\u2013\u2014\u2018\u2019\u201C\u201D\u2026\u203C\u203D\u2047\u2048\u2049\u3001\u3002\u301C\uFF01\uFF1F\uFF5E]+$/.test(text.replace(/[\s\u00A0\u202F]+/g, ""));
 
 export const scaleStyleForPunctuationOnlyText = (style, text) => {
   if (!style) return style;
@@ -179,9 +178,13 @@ export const prepareSmartPaste = async (request, adapter) => {
     const keepsActiveSize = settings.keepSize && input.activeTextSize > 0;
     let style = keepsActiveSize ? pageStyle : scaleStyleForPunctuationOnlyText(pageStyle, line.text);
     if (keepsActiveSize) overrideSize(style, sizeInStyleUnit(input.activeTextSize, input.activeTextUnit, style.textProps, page.resolution));
+    const punctuationOnly = isPunctuationOnlyText(line.text);
+    if (punctuationOnly && settings.disablePunctuationLigatures === true) {
+      disableLigaturesInRanges(style.textProps.layerText.textStyleRange);
+    }
     // Enlarged punctuation may shrink back as far as the style's own size can
     const enlargedBy = style === pageStyle ? 1 : parseFloat(style.punctuationOnlyScale);
-    const autoSize = settings.autoSize === true && !settings.keepSize && !isPunctuationOnlyText(line.text);
+    const autoSize = settings.autoSize === true && !settings.keepSize && !punctuationOnly;
     const consistent = !picked.role && picked.style.bubbleType !== "shout" && picked.style.bubbleType !== "narration";
     ({ style, plan: chamber } = applySmartStroke(style, input, chamber));
     const payload = {

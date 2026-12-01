@@ -11,6 +11,7 @@ const uxp = require("uxp");
 const jamText = require("./jamText");
 const { resolveTypeRFontVariant } = require("../../app_src/fontVariantResolver.jsxinc");
 const keyboard = require("./keyboard");
+const { isPunctuationOnlyText: _isPunctuationOnlyText, disableLigaturesInRanges } = require("../../app_src/oneClick/punctuationText");
 
 const { batchPlay } = ps.action;
 
@@ -278,10 +279,6 @@ function _getDocumentPixelSize() {
     return (unitValue(value) * resolution) / 72;
   };
   return { width: toPixels(doc.width), height: toPixels(height.height) };
-}
-
-function _isPunctuationOnlyText(text) {
-  return typeof text === "string" && /^[!?.,;:'"()\[\]~\-\u00A1\u00AB\u00BB\u00BF\u060C\u061B\u061F\u2013\u2014\u2018\u2019\u201C\u201D\u2026\u203C\u203D\u2047\u2048\u2049\u3001\u3002\u301C\uFF01\uFF1F\uFF5E]+$/.test(text.replace(/[\s\u00A0\u202F]+/g, ""));
 }
 
 // Style option: a line made only of punctuation ("?!", "!!") is set larger.
@@ -1977,6 +1974,9 @@ function _createAndSetLayerText(data, width, height) {
   style.textProps.layerText.textStyleRange[0].to = data.text.length;
   style.textProps.layerText.paragraphStyleRange[0].to = data.text.length;
   _applyRichTextRanges(style.textProps, data.richTextRuns, data.text.length);
+  if (data.disablePunctuationLigatures === true && _isPunctuationOnlyText(data.text)) {
+    disableLigaturesInRanges(style.textProps.layerText.textStyleRange);
+  }
   const sizeProp = style.textProps.layerText.textStyleRange[0].textStyle.size;
   if (typeof sizeProp !== "number") {
     try {
@@ -2129,6 +2129,7 @@ function _setActiveLayerText(payload) {
   if (!hasDocument()) return "doc";
   if (!_layerIsTextLayer()) return "layer";
   const dataText = payload.text;
+  const disableLigatures = payload.disablePunctuationLigatures === true && _isPunctuationOnlyText(dataText);
   const baseStyle = payload.style
     ? _resolveStyleSizeForDocument(_clone(payload.style))
     : payload.style;
@@ -2137,12 +2138,11 @@ function _setActiveLayerText(payload) {
   let targetTextLength = 0;
 
   // "Paste text to the current layer" is deliberately content-only: only the
-  // contents change, never a font, size, paragraph, box or position. Only a
-  // right-to-left panel also sets the direction, so Arabic text never stays in
-  // a left-to-right layer.
+  // contents change. RTL direction and the punctuation preference apply to
+  // the resulting text when requested.
   if (payload.contentOnly && (!dataRuns || !dataRuns.length)) {
     _forEachSelectedLayer(() => {
-      _setTextContentsOnly(_normalizeTextKey(dataText));
+      _setTextContentsOnly(_normalizeTextKey(dataText), disableLigatures);
       if (payload.direction === "rtl") _applyTextDirection("rtl");
     });
     return "";
@@ -2209,6 +2209,7 @@ function _setActiveLayerText(payload) {
       newTextParams.layerText.paragraphStyleRange[0].to = text.length;
       targetTextLength = text.length;
     }
+    if (disableLigatures) disableLigaturesInRanges(newTextParams.layerText.textStyleRange);
     const retainedShape = oldTextParams.layerText.textShape && oldTextParams.layerText.textShape[0];
     if (isPoint && retainedShape && retainedShape.bounds) {
       const oldTextStyle = oldTextParams.layerText.textStyleRange &&
@@ -2336,12 +2337,16 @@ function _setActiveLayerText(payload) {
 
 // textItem.contents = text: the text changes, the first character's style is
 // kept for all of it, nothing else is touched
-function _setTextContentsOnly(text) {
+function _setTextContentsOnly(text, disableLigatures) {
   const textKey = _getLayerTextKey();
   if (!textKey) return;
   const textStyleRange = Array.isArray(textKey.textStyleRange) && textKey.textStyleRange[0]
     ? [Object.assign({}, textKey.textStyleRange[0], { from: 0, to: text.length })]
     : undefined;
+  if (disableLigatures && textStyleRange) {
+    textStyleRange[0].textStyle = { ...textStyleRange[0].textStyle };
+    disableLigaturesInRanges(textStyleRange);
+  }
   const paragraphStyleRange = Array.isArray(textKey.paragraphStyleRange) && textKey.paragraphStyleRange[0]
     ? [Object.assign({}, textKey.paragraphStyleRange[0], { from: 0, to: text.length })]
     : undefined;
@@ -2387,6 +2392,9 @@ function _setTextShapeRText(payload) {
     newTextParams.layerText.paragraphStyleRange = [{ from: 0, to: dataText.length, paragraphStyle: newParagraphStyle }];
 
     _applyRichTextRanges(newTextParams, payload.richTextRuns, dataText.length);
+    if (payload.disablePunctuationLigatures === true && _isPunctuationOnlyText(dataText)) {
+      disableLigaturesInRanges(newTextParams.layerText.textStyleRange);
+    }
 
     // Carried over verbatim: dropping these made Photoshop reinterpret the
     // size unit and reset the anti-aliasing mode
@@ -4012,7 +4020,10 @@ function _createTextLayersInStoredSelections(state) {
         return "invalidSelection";
       }
 
-      const data = { text, style, direction: state.data.direction, richTextRuns: textRuns, textSizeOverride };
+      const data = {
+        text, style, direction: state.data.direction, richTextRuns: textRuns,
+        textSizeOverride, disablePunctuationLigatures: state.data.disablePunctuationLigatures,
+      };
       dimensions = _punctuationOnlyBoxDimensions(dimensions, data);
       _createAndSetLayerText(data, dimensions.width, dimensions.height);
 

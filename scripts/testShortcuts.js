@@ -562,6 +562,36 @@ const {
 )(runtimeCommands);
 
 const defaultShortcuts = commandModule.exports.getDefaultShortcuts();
+{
+  const styles = [{ id: "main" }, { id: "thought", folder: "dialogue" }, { id: "shout" }];
+  const presets = [
+    { styleId: "missing", keys: ["1"] },
+    { styleId: "thought", keys: ["1"] },
+    { styleId: "shout", keys: ["CTRL", "2"] },
+  ];
+  const selected = [];
+  const press = (keys) => matchKeys(keys, defaultShortcuts, false, presets, styles)
+    ?.handler({ dispatch: (action) => selected.push(action.id) });
+  press(["1"]);
+  press(["CTRL", "1"]);
+  press(["2"]);
+  press(["CTRL", "2"]);
+  assert.deepStrictEqual(selected, ["thought", "shout"], "shortcuts select existing presets across folders with the configured modifiers");
+  assert.strictEqual(matchKeys(["CTRL", "2"], { ...defaultShortcuts, next: ["CTRL", "2"] }, false, presets, styles).id, "next");
+  const numpad = [{ styleId: "thought", keys: ["NUMPAD1"] }, { styleId: "shout", keys: ["2"] }];
+  assert.strictEqual(matchKeys(["NUMPAD1"], defaultShortcuts, false, numpad, styles).preset, true);
+  assert.strictEqual(matchKeys(["2"], defaultShortcuts, false, numpad, styles).preset, true);
+}
+{
+  const loadContext = require("./helpers/loadContext");
+  const { initial, reducer, writes } = loadContext({});
+  const presetShortcuts = [{ styleId: "thought", keys: ["1"] }, { styleId: 2, keys: ["CTRL", "2"] }];
+  const saved = reducer(initial, { type: "updateShortcut", presetShortcuts: [...presetShortcuts, { styleId: null, keys: [] }] });
+  assert.deepStrictEqual(saved.presetShortcuts, presetShortcuts);
+  assert.deepStrictEqual(loadContext(writes[writes.length - 1][0]).initial.presetShortcuts, presetShortcuts);
+  assert.deepStrictEqual(reducer(saved, { type: "resetShortcut" }).presetShortcuts, []);
+}
+
 const permutations = (keys) => (keys.length < 2
   ? [keys]
   : keys.flatMap((key, index) => permutations(keys.filter((_, other) => other !== index)).map((rest) => [key].concat(rest))));

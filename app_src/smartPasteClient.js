@@ -147,6 +147,7 @@ export const buildSmartPasteRequest = (state, trigger, options = {}) => {
         readingOrder: state.readingOrder === "ltr" ? "ltr" : "rtl",
         padding: state.internalPadding || 0,
         keepSize: options.preserveActiveTextSize === true,
+        ...(state.disablePunctuationLigatures === true ? { disablePunctuationLigatures: true } : {}),
         pointText: resolveStylePointText(state.currentStyle, state.pastePointText),
       },
     },

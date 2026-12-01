@@ -1,4 +1,4 @@
-import { validateImportData, repairFolderHierarchy, mergeImportedStyles } from "./librarySerialization";
+import { validateImportData, repairFolderHierarchy, mergeImportedStyles, normalizePresetShortcuts } from "./librarySerialization";
 import { parsePageMarker } from "./pageMarker";
 import { normalizePageImageMatchMode } from "./pageImageMapping";
 import { normalizeAutoSizeVariation, normalizeAutoSizeScale } from "./oneClick/autoFontSize";
@@ -82,6 +82,7 @@ const storeFields = [
   "currentStyleId",
   "usedLineStyles",
   "pastePointText",
+  "disablePunctuationLigatures",
   "ignoreLinePrefixes",
   "ignoreTags",
   "defaultStyleId",
@@ -93,6 +94,7 @@ const storeFields = [
   "resizeTextBoxOnCenter",
   "images",
   "shortcut",
+  "presetShortcuts",
   "language",
   "direction",
   "readingOrder",
@@ -322,6 +324,8 @@ const initialState = {
   // Per-session action counts behind tips that wait for a repeated action
   featureTipCounts: {},
   shortcut: shortcutMigration.shortcuts,
+  presetShortcuts: normalizePresetShortcuts(storage.data?.presetShortcuts),
+  disablePunctuationLigatures: storage.data?.disablePunctuationLigatures === true,
   // Live keyboard state (is the keep-size modifier held right now); never
   // persisted, and placed after the storage spread so it always starts false
   keepSizeHeld: false,
@@ -483,6 +487,12 @@ const baseReducer = (state, action) => {
       }
       if ("autoCenterMode" in action.data) {
         newState.autoCenterMode = normalizeAutoCenterMode(action.data.autoCenterMode);
+      }
+      if ("presetShortcuts" in action.data) {
+        newState.presetShortcuts = normalizePresetShortcuts(action.data.presetShortcuts);
+      }
+      if ("disablePunctuationLigatures" in action.data) {
+        newState.disablePunctuationLigatures = action.data.disablePunctuationLigatures === true;
       }
       if ("pageImageMatchMode" in action.data) {
         newState.pageImageMatchMode = normalizePageImageMatchMode(action.data.pageImageMatchMode);
@@ -1359,11 +1369,20 @@ const baseReducer = (state, action) => {
 
     case "updateShortcut": {
       newState.shortcut = { ...defaultShortcut, ...state.shortcut, ...action.shortcut };
+      if (action.presetShortcuts !== undefined) {
+        newState.presetShortcuts = normalizePresetShortcuts(action.presetShortcuts);
+      }
       break;
     }
 
     case "resetShortcut": {
       newState.shortcut = { ...defaultShortcut };
+      newState.presetShortcuts = [];
+      break;
+    }
+
+    case "setDisablePunctuationLigatures": {
+      newState.disablePunctuationLigatures = action.value === true;
       break;
     }
 
@@ -1823,10 +1842,18 @@ const baseReducer = (state, action) => {
       newState.openFolders = ["unsorted"];
     }
   }
-  if (newState.currentStyle && newState.currentStyleId !== state.currentStyleId) {
+  const revealStyle = action.type === "setCurrentStyleId" && action.reveal === true;
+  if (newState.currentStyle && (newState.currentStyleId !== state.currentStyleId || revealStyle)) {
     const folder = newState.currentStyle.folder || "unsorted";
     if (!newState.openFolders.includes(folder)) newState.openFolders = newState.openFolders.concat(folder);
-    if (action.type !== "setCurrentStyleId") {
+    if (revealStyle) {
+      let parentId = newState.folders.find(item => item.id === folder)?.parentId;
+      while (parentId != null) {
+        if (!newState.openFolders.includes(parentId)) newState.openFolders = newState.openFolders.concat(parentId);
+        parentId = newState.folders.find(item => item.id === parentId)?.parentId;
+      }
+    }
+    if (action.type !== "setCurrentStyleId" || revealStyle) {
       scrollToStyle(newState.currentStyleId);
     }
   }

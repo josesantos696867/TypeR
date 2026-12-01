@@ -1,5 +1,11 @@
 const isObject = (value) => value && typeof value === 'object' && !Array.isArray(value);
 const validId = (id) => (typeof id === 'string' && id.length > 0 && id.length < 200) || (typeof id === 'number' && Number.isFinite(id));
+const validShortcutKeys = (keys) => Array.isArray(keys) && keys.every(value => typeof value === 'string');
+const validPresetShortcut = (binding) => isObject(binding) && validId(binding.styleId) && validShortcutKeys(binding.keys);
+export const normalizePresetShortcuts = (bindings) => Array.isArray(bindings)
+  ? bindings.filter(binding => validPresetShortcut(binding) && binding.keys.length)
+    .map(({ styleId, keys }) => ({ styleId, keys }))
+  : [];
 const check = (condition) => { if (!condition) throw new Error('invalidImport'); };
 const checkUnique = (items, required = true) => {
   const ids = new Set();
@@ -65,8 +71,10 @@ export const validateImportData = (data) => {
   }
   if (data.shortcut !== undefined) {
     check(isObject(data.shortcut));
-    Object.keys(data.shortcut).forEach(key => check(Array.isArray(data.shortcut[key]) && data.shortcut[key].every(value => typeof value === 'string')));
+    Object.keys(data.shortcut).forEach(key => check(validShortcutKeys(data.shortcut[key])));
   }
+  if (data.presetShortcuts !== undefined) check(Array.isArray(data.presetShortcuts) && data.presetShortcuts.every(validPresetShortcut));
+  if (data.disablePunctuationLigatures !== undefined) check(typeof data.disablePunctuationLigatures === 'boolean');
   ['uiLayout', 'usedLineStyles'].forEach(field => { if (data[field] !== undefined) check(isObject(data[field])); });
   return data;
 };
@@ -111,6 +119,7 @@ export const EXPORTED_SETTINGS = [
   'showQuickStyleSize', 'inlineTextShapeR', 'textShapeRBubbleAware', 'dehyphenateTextShapeR',
   'preserveTextShapeRSpaces', 'autoScrollText', 'internalPadding', 'interpretMarkdown', 'styleSizeStep',
   'resetLineCounterOnPage', 'uiLayout', 'editorTheme', 'customThemes',
+  'presetShortcuts', 'disablePunctuationLigatures',
 ];
 // A value a profile never stored is left out: the importer keeps its own
 export const pickExportedSettings = (source) => {

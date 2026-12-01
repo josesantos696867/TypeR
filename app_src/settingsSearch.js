@@ -49,6 +49,7 @@ const SECTIONS = [
     group: "settingsGroupPaste",
     entries: [
       { title: "settingsTextItemKindLabel", also: ["settingsTextItemKindBox", "settingsTextItemKindPoint"], keywords: "paragraph paragraphe" },
+      { title: "settingsDisablePunctuationLigaturesLabel", hint: "settingsDisablePunctuationLigaturesHint", keywords: "opentype ligature pontuacao ellipsis reticencias" },
       { title: "settingsSmartPasteLabel", hint: "settingsSmartPasteHelp", keywords: "intelligent auto" },
       { title: "settingsSmartPasteDistributeLabel", hint: "settingsSmartPasteDistributeHelp", parent: "settingsSmartPasteLabel", keywords: "double triple" },
       { title: "settingsSmartPasteAutoWrapLabel", hint: "settingsSmartPasteAutoWrapHelp", parent: "settingsSmartPasteLabel", keywords: "wrap paragraph line breaks retour ligne caixa quebra" },
@@ -163,6 +164,7 @@ const SECTIONS = [
   {
     tab: "shortcuts",
     entries: [
+      { title: "settingsGroupPresetShortcuts", also: ["settingsPresetShortcutAdd", "settingsPresetShortcutSelect"], keywords: "font style presets estilo fonte favorito" },
       { title: "settingsResetShortcuts", hint: "settingsShortcutsTip", also: ["settingsShortcutsHint"], keywords: "touche clavier key keyboard hotkey" },
       { title: "settingsKeyboardAccessOpen", hint: "settingsKeyboardAccessText", requires: "keyboardAccess", keywords: "permission macos autorisation surveillance entree input monitoring raccourci shortcut" },
     ],

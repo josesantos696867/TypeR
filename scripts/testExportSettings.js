@@ -9,6 +9,7 @@ const preferences = {
   refontRules: [{ marker: '!', fontPostScriptName: 'Example' }],
   // Every preference of the Settings window travels, not only the script's
   shortcut: { add: ['CTRL', 'ENTER'] }, direction: 'rtl', autoCenterMode: 'visual', internalPadding: 12,
+  presetShortcuts: [{ styleId: 'thought', keys: ['2'] }], disablePunctuationLigatures: true,
   interpretMarkdown: true, styleSizeStep: 0.5, uiLayout: { blocks: ['text', 'styles'] }, customThemes: [{ id: 'custom-1' }],
   checkUpdates: false, showTips: false,
 };

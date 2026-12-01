@@ -189,13 +189,18 @@ const Shortcut = (props) => {
   return (
     <div className={"shortcut-row" + (props.conflict ? " m-conflict" : "")} key={props.index} onClick={focusShortcut} onMouseDown={changeShortCutFromMouse}>
       <div className="shortcut-row-copy">
-        <div className="shortcut-row-label" title={label}>{label}</div>
-        {description ? <div className="shortcut-row-descr">{description}</div> : null}
+        {props.children || (
+          <>
+            <div className="shortcut-row-label" title={label}>{label}</div>
+            {description ? <div className="shortcut-row-descr">{description}</div> : null}
+          </>
+        )}
       </div>
       <div className={"shortcut-capture" + (recording ? " m-recording" : "")}>
         <input
           ref={inputRef}
           id={`shortcut_${props.index}`}
+          aria-label={props.captureLabel || label}
           defaultValue={(props.value || []).join(" + ")}
           onKeyDown={changeShortCut}
           onFocus={() => setRecording(true)}
@@ -223,8 +228,13 @@ const Shortcut = (props) => {
       <button
         type="button"
         className="topcoat-icon-button--large--quiet shortcut-clear"
-        title={locale.delete}
-        onClick={clearShortcut}
+        title={props.onRemove ? locale.settingsPresetShortcutRemove : locale.delete}
+        onClick={(e) => {
+          if (!props.onRemove) return clearShortcut(e);
+          e.stopPropagation();
+          hostQueryRef.current++;
+          props.onRemove();
+        }}
       >
         <FiX size={14} />
       </button>
@@ -239,6 +249,9 @@ Shortcut.propTypes = {
   onChange: PropTypes.func.isRequired,
   conflict: PropTypes.string,
   modifierOnly: PropTypes.bool,
+  captureLabel: PropTypes.string,
+  children: PropTypes.node,
+  onRemove: PropTypes.func,
 };
 
 export default Shortcut;

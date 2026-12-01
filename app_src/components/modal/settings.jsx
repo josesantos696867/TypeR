@@ -50,6 +50,7 @@ import SettingsSearchResults from "./settingsSearchResults";
 import { FOOTER_MODE_KEYS } from "../../uiLayout";
 import { FOOTER_MODE_ICONS, footerModeLabel } from "../footer/footer";
 import { otherAppAvailable } from "../../openInStudio";
+import { buildFolderTree, flattenFolderTree } from "../../folderUtils";
 
 // Every language the smart paste hyphenates in, by its name in the interface
 const HYPHENATION_LANGUAGE_NAMES = { de: "German", en: "English", es: "Spanish", fr: "French", it: "Italian", pt: "Portuguese", ru: "Russian", tr: "Turkish", uk: "Ukrainian" };
@@ -127,6 +128,7 @@ const groupShortcutCommands = (commands) => {
 const SettingsModal = React.memo(function SettingsModal() {
   const context = useContext((state) => ({
     pastePointText: state.pastePointText,
+    disablePunctuationLigatures: state.disablePunctuationLigatures,
     ignoreLinePrefixes: state.ignoreLinePrefixes,
     ignoreTags: state.ignoreTags,
     defaultStyleId: state.defaultStyleId,
@@ -166,16 +168,19 @@ const SettingsModal = React.memo(function SettingsModal() {
     customThemes: state.customThemes,
     backgroundImage: state.backgroundImage,
     shortcut: state.shortcut,
+    presetShortcuts: state.presetShortcuts,
     uiLayout: state.uiLayout,
     tabs: state.tabs,
     textShapeRTuning: state.textShapeRTuning,
     styles: state.styles,
+    folders: state.folders,
     modalData: state.modalData,
   }));
   // Other windows (the What's new tour) can open a given tab; otherwise the
   // settings reopen on the last tab the user looked at
   const [activeTab, setActiveTab] = React.useState(() => normalizeSettingsTab((context.state.modalData && context.state.modalData.tab) || readSettingsTab()));
   const [pastePointText, setPastePointText] = React.useState(context.state.pastePointText ? "1" : "");
+  const [disablePunctuationLigatures, setDisablePunctuationLigatures] = React.useState(context.state.disablePunctuationLigatures);
   const [ignoreLinePrefixes, setIgnoreLinePrefixes] = React.useState(
     context.state.ignoreLinePrefixes.join("\n")
   );
@@ -276,6 +281,14 @@ const SettingsModal = React.memo(function SettingsModal() {
   const [backgroundEditorOpen, setBackgroundEditorOpen] = React.useState(false);
   const [backgroundBusy, setBackgroundBusy] = React.useState(false);
   const [shortcutDraft, setShortcutDraft] = React.useState(() => ({ ...context.state.shortcut }));
+  const nextPresetShortcutId = React.useRef(0);
+  const createPresetShortcutRow = (binding = { styleId: null, keys: [] }) => ({
+    ...binding, id: "preset-" + nextPresetShortcutId.current++,
+  });
+  const [presetShortcutDraft, setPresetShortcutDraft] = React.useState(() => {
+    const bindings = context.state.presetShortcuts;
+    return bindings.length ? bindings.map(createPresetShortcutRow) : [createPresetShortcutRow()];
+  });
   const [edited, setEdited] = React.useState(false);
   const [discardConfirmOpen, setDiscardConfirmOpen] = React.useState(false);
   const [fontViewerAvailable, setFontViewerAvailable] = React.useState(false);
@@ -399,30 +412,42 @@ const SettingsModal = React.memo(function SettingsModal() {
     []
   );
 
+  const presetOptions = React.useMemo(() => {
+    const folders = new Map(flattenFolderTree(buildFolderTree(context.state.folders)).map(folder => [folder.id, folder.label]));
+    return new Map(context.state.styles.map((style, index) => {
+      const folder = folders.get(style.folder);
+      return [style.id, { index, label: folder ? folder + " / " + style.name : style.name }];
+    }));
+  }, [context.state.styles, context.state.folders]);
+
   const shortcutConflicts = React.useMemo(() => {
     const bySignature = {};
     const conflicts = {};
-    shortcutCommands.forEach((command) => {
-      const keys = shortcutDraft[command.id] || [];
+    const bindings = shortcutCommands.map(({ id, label }) => ({ id, label: locale[label] || id, keys: shortcutDraft[id] || [] }));
+    presetShortcutDraft.forEach(({ id, styleId, keys }) => {
+      const preset = presetOptions.get(styleId);
+      if (preset) bindings.push({ id, label: preset.label, keys });
+    });
+    bindings.forEach(({ id, label, keys }) => {
       if (!keys.length) return;
-      const signature = Array.from(new Set(keys.map((key) => String(key).toUpperCase())))
+      const signature = Array.from(new Set(keys.map((key) => key === "PLUS" ? "EQUAL" : key.toUpperCase())))
         .sort()
         .join("+");
       if (!signature) return;
       if (!bySignature[signature]) bySignature[signature] = [];
-      bySignature[signature].push(command);
+      bySignature[signature].push({ id, label });
     });
     Object.values(bySignature).forEach((commands) => {
       if (commands.length < 2) return;
       commands.forEach((command) => {
         conflicts[command.id] = commands
           .filter((other) => other.id !== command.id)
-          .map((other) => locale[other.label] || other.id)
+          .map((other) => other.label)
           .join(", ");
       });
     });
     return conflicts;
-  }, [shortcutDraft]);
+  }, [shortcutDraft, presetShortcutDraft, presetOptions]);
 
   // A modifier-only shortcut whose keys are all contained in one of its target
   // bindings can never be released while that command fires: the command would
@@ -458,6 +483,27 @@ const SettingsModal = React.memo(function SettingsModal() {
     setShortcutDraft((current) => ({ ...current, [id]: keys }));
     setEdited(true);
   }, []);
+
+  const changePresetShortcut = (id, changes) => {
+    setPresetShortcutDraft(rows => rows.map(row => row.id === id ? { ...row, ...changes } : row));
+    setEdited(true);
+  };
+
+  const addPresetShortcut = () => {
+    const row = createPresetShortcutRow();
+    setPresetShortcutDraft(rows => rows.concat(row));
+    setEdited(true);
+  };
+
+  const removePresetShortcut = (id) => {
+    const rows = presetShortcutDraft.filter(row => row.id !== id);
+    setPresetShortcutDraft(rows.length ? rows : [createPresetShortcutRow()]);
+    setEdited(true);
+  };
+
+  const shortcutConflictMessage = (id) => shortcutConflicts[id]
+    ? (locale.shortcutConflict || "Also assigned to: {actions}").replace("{actions}", shortcutConflicts[id])
+    : "";
 
   const closeModal = () => {
     context.dispatch({ type: "setModal" });
@@ -976,6 +1022,9 @@ const SettingsModal = React.memo(function SettingsModal() {
 
   const save = (e) => {
     e.preventDefault();
+    if (disablePunctuationLigatures !== context.state.disablePunctuationLigatures) {
+      context.dispatch({ type: "setDisablePunctuationLigatures", value: disablePunctuationLigatures });
+    }
     if (pastePointText !== context.state.pastePointText) {
       context.dispatch({
         type: "setPastePointText",
@@ -1182,6 +1231,7 @@ const SettingsModal = React.memo(function SettingsModal() {
     context.dispatch({
       type: "updateShortcut",
       shortcut: shortcutDraft,
+      presetShortcuts: presetShortcutDraft,
     });
 
     closeModal();
@@ -1397,6 +1447,7 @@ const SettingsModal = React.memo(function SettingsModal() {
       (confirmed) => {
         if (!confirmed) return;
         context.dispatch({ type: "resetShortcut" });
+        setPresetShortcutDraft([createPresetShortcutRow()]);
       }
     );
   };
@@ -1596,6 +1647,12 @@ const SettingsModal = React.memo(function SettingsModal() {
                 </div>
               </div>
               <div className="settings-checkbox-grid">
+                {renderToggle(
+                  disablePunctuationLigatures,
+                  (e) => { setDisablePunctuationLigatures(e.target.checked); setEdited(true); },
+                  locale.settingsDisablePunctuationLigaturesLabel,
+                  locale.settingsDisablePunctuationLigaturesHint
+                )}
                 {renderToggle(
                   smartPaste,
                   changeSmartPaste,
@@ -2623,6 +2680,40 @@ const SettingsModal = React.memo(function SettingsModal() {
                 </div>
               </div>
             )}
+            <div className="settings-group">
+              <div className="settings-group-title">{locale.settingsGroupPresetShortcuts}</div>
+              <div className="shortcut-list">
+                {presetShortcutDraft.map(({ id, styleId, keys }) => (
+                  <Shortcut
+                    key={id}
+                    index={id}
+                    value={keys}
+                    onChange={(rowId, nextKeys) => changePresetShortcut(rowId, { keys: nextKeys })}
+                    onRemove={() => removePresetShortcut(id)}
+                    captureLabel={locale.settingsPresetShortcutKeys}
+                    conflict={shortcutConflictMessage(id)}
+                  >
+                    <select
+                      className="topcoat-textarea shortcut-preset-select"
+                      aria-label={locale.settingsPresetShortcutSelect}
+                      value={presetOptions.get(styleId)?.index ?? ""}
+                      onClick={(e) => e.stopPropagation()}
+                      onChange={(e) => changePresetShortcut(id, { styleId: context.state.styles[e.target.value]?.id ?? null })}
+                    >
+                      <option value="" disabled>
+                        {styleId !== null && !presetOptions.has(styleId) ? locale.settingsPresetShortcutMissing : locale.settingsPresetShortcutSelect}
+                      </option>
+                      {Array.from(presetOptions.values(), ({ index, label }) => <option key={index} value={index}>{label}</option>)}
+                    </select>
+                  </Shortcut>
+                ))}
+              </div>
+              <div className="field">
+                <button type="button" className="topcoat-button--large" onClick={addPresetShortcut}>
+                  <FiPlus size={14} /> {locale.settingsPresetShortcutAdd}
+                </button>
+              </div>
+            </div>
             {shortcutGroups.map((group) => (
               <div className="settings-group" key={group.id}>
                 <div className="settings-group-title">{group.label}</div>
@@ -2634,13 +2725,11 @@ const SettingsModal = React.memo(function SettingsModal() {
                       index={command.id}
                       modifierOnly={command.modifierOnly === true}
                       onChange={changeShortcut}
-                      conflict={shortcutConflicts[command.id]
-                        ? (locale.shortcutConflict || "Also assigned to: {actions}")
-                          .replace("{actions}", shortcutConflicts[command.id])
-                        : shortcutModifierOverlaps[command.id]
+                      conflict={shortcutConflictMessage(command.id) ||
+                        (shortcutModifierOverlaps[command.id]
                           ? (locale.shortcutModifierOverlap || "Always combined with: {actions}")
                             .replace("{actions}", shortcutModifierOverlaps[command.id])
-                          : ""}
+                          : "")}
                     />
                   ))}
                 </div>
