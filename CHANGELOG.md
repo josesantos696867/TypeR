@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 3.0.5.4
+
+- Fix preset shortcuts with regular, numpad and three-key combinations while the panel has focus.
+
 ## 3.0.5.3
 
 - Add configurable shortcuts to select any preset in the user's library. Add more bindings under Settings → Shortcuts.
