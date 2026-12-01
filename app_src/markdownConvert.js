@@ -178,6 +178,44 @@ const wrapStyledRun = (text, bold, italic, family) => {
   return `${marker}${text}${marker}`;
 };
 
+// Word tables used by translators keep a TypeR style marker in one cell and
+// the translated line in the next cell. A cell boundary is a real block break
+// for every other column, but these short repeated-punctuation markers are a
+// prefix and must stay attached to the line they style.
+const isReferenceMarker = (text) => {
+  const value = (text || "").trim();
+  return value.length > 0 && value.length <= 6 && /^([^A-Za-z0-9\s])\1{0,5}$/.test(value);
+};
+
+const mergeReferenceLines = (lines) => {
+  const rows = new Map();
+  lines.forEach((line, index) => {
+    if (line.rowId === null || line.rowId === undefined) return;
+    if (!rows.has(line.rowId)) rows.set(line.rowId, []);
+    rows.get(line.rowId).push({ line, index });
+  });
+
+  const mergedIndexes = new Set();
+  rows.forEach((entries) => {
+    entries.forEach(({ line, index }) => {
+      if (!isReferenceMarker(line.text) || line.cellLineCount !== 1) return;
+      const markerColumn = Number.isFinite(line.colIndex) ? line.colIndex : -1;
+      const target = entries.find(({ line: candidate, index: candidateIndex }) => (
+        candidateIndex !== index &&
+        candidate.cellId !== line.cellId &&
+        Number.isFinite(candidate.colIndex) &&
+        candidate.colIndex === markerColumn + 1 &&
+        candidate.text.trim()
+      ));
+      if (!target) return;
+      target.line.text = `${line.text}${target.line.text}`;
+      mergedIndexes.add(index);
+    });
+  });
+
+  return lines.filter((line, index) => !mergedIndexes.has(index));
+};
+
 // Walks the pasted DOM once and returns both the markdown string and, for each
 // output line, which table cell it came from. The cell provenance is the only
 // structural evidence that survives the flattening, and it is what lets a
@@ -345,7 +383,9 @@ const convertDomToMarkdownDetailed = (nodes) => {
     };
   });
 
-  return { markdown, lines };
+  const mergedLines = mergeReferenceLines(lines);
+
+  return { markdown: mergedLines.map((line) => line.text).join("\n"), lines: mergedLines };
 };
 
 const convertDomToMarkdown = (nodes) => convertDomToMarkdownDetailed(nodes).markdown;

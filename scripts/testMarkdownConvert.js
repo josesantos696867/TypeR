@@ -17,7 +17,7 @@ mod.filename = filePath;
 mod.paths = Module._nodeModulePaths(path.dirname(filePath));
 mod._compile(code, filePath);
 
-const { parseMarkdownRuns, convertDomToMarkdown } = mod.exports;
+const { parseMarkdownRuns, convertDomToMarkdown, convertDomToMarkdownDetailed } = mod.exports;
 
 // --- tiny hand-rolled DOM node builders (no jsdom/DOMParser needed in Node) ---
 const tx = (value) => ({ nodeType: 3, nodeValue: value });
@@ -104,6 +104,30 @@ assert.strictEqual(
 
 // 9. Real explicit <br>-driven line break between two words is preserved
 assert.strictEqual(convertDomToMarkdown([tx("Hello"), el("br"), tx("World")]), "Hello\nWorld");
+
+// TypeR references copied from the translator's Word table occupy their own
+// cell. They are prefixes for the adjacent Translation cell, so the paste
+// must keep them on that same script line.
+assert.strictEqual(
+  convertDomToMarkdown([
+    el("table", null, [
+      el("tr", null, [el("td", null, [tx("Page 1")]), el("td", null, [tx("^^")]), el("td", null, [tx("Here is a recap")])]),
+      el("tr", null, [el("td", null, [tx("")]), el("td", null, [tx("##")]), el("td", null, [tx("A translator note")])]),
+      el("tr", null, [el("td", null, [tx("^^")]), el("td", null, [tx("...")])]),
+      el("tr", null, [el("td", null, [tx("Plain line")])]),
+    ]),
+  ]),
+  "Page 1\n^^Here is a recap\n##A translator note\n^^...\nPlain line"
+);
+assert.strictEqual(
+  convertDomToMarkdown([el("td", null, [tx("^^")]), el("td", null, [tx("Bare sibling")])]),
+  "^^\nBare sibling",
+  "Reference cells without a table row keep their independent lines"
+);
+const merged = convertDomToMarkdownDetailed([
+  el("tr", null, [el("td", null, [tx("^^")]), el("td", null, [tx("Same row")])]),
+]);
+assert.deepStrictEqual(merged.lines.map((line) => line.text), ["^^Same row"], "The marker stays attached to the row text");
 
 // 9b. Literal newline embedded directly in a single text node (no <br> at
 // all — e.g. a grid app using CSS white-space:pre) must be treated as a

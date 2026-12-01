@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 3.0.5.5
+
+- Keep TypeR reference tags from Word table pastes on the same line as their translated text so style prefixes work correctly.
+
 ## 3.0.5.4
 
 - Fix preset shortcuts with regular, numpad and three-key combinations while the panel has focus.
