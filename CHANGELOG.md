@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 3.0.5.6
+
+- Preserve spaces at automatic Smart Paste line breaks so text remains editable after removing a break in Photoshop.
+
 ## 3.0.5.5
 
 - Keep TypeR reference tags from Word table pastes on the same line as their translated text so style prefixes work correctly.
