@@ -191,6 +191,18 @@ const linesInside = (session) => {
   };
   assert.deepStrictEqual(await breaksOf("Je ne pensais  vraiment pas te  revoir ici."), await breaksOf("Je ne pensais vraiment pas te revoir ici."), "double spaces break like single ones");
 
+  // Automatic breaks retain the source separator in the editable layer. The
+  // separator is outside the measured edge, so removing a CR in Photoshop
+  // joins words with the original space instead of gluing them together.
+  const editableSource = "Je ne pensais vraiment pas te revoir ici.";
+  const editable = await prepareSmartPaste({
+    trigger: { source: "wand" }, lines: [line(editableSource)], roleStyles: {}, settings: { hyphenation: "off", minScale: 0.7 },
+  }, adapterFor(doubledInput));
+  const editableText = editable.sessions[0].text.params.layerText.textKey;
+  assert.ok(editableText.includes("\r"), "the editability fixture wraps over multiple lines");
+  assert.strictEqual(editableText.replace(/\r/g, ""), editableSource, "automatic breaks keep source spaces");
+  assert.ok(editableText.split("\r").slice(0, -1).every((row) => row.endsWith(" ")), "wrapped lines carry a separator before the break");
+
   // A small bubble shrinks the text, never below 70%
   const small = ellipseNodes(300, 300, 95, 70);
   const smallInput = { source: "wand", click: { x: 300, y: 300 }, selectionBounds: boundsOf(geometry.flatten(small)), rawPath: pathOf([small]), fill: white };
@@ -436,6 +448,10 @@ const linesInside = (session) => {
   const authoredLayer = authored.sessions[0].text.params.layerText;
   assert.strictEqual(authoredLayer.textKey, "One\rTwo", "explicit author line breaks remain");
   assert.ok(authoredLayer.textStyleRange.some(range => range.textStyle.syntheticBold), "mixed formatting survives automatic wrapping");
+  const authoredPoint = await prepareSmartPaste({
+    trigger: { source: "wand" }, lines: [line("One\rTwo")], roleStyles: {}, settings: { autoWrap: false, hyphenation: "off" },
+  }, adapterFor(ovalInput));
+  assert.strictEqual(authoredPoint.sessions[0].text.params.layerText.textKey, "One\rTwo", "explicit point-text breaks are not given an automatic separator");
   assert.ok(single.sessions[0].text.stroke, "a white bubble keeps the style stroke");
 
   // Shout bubble takes the shout style unless the line has a prefix style

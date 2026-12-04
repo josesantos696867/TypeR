@@ -480,6 +480,17 @@ export const composeText = (graph, choice, page, box = null) => {
     const edge = variant.edges[choice.lines[i].edge];
     if (!edge) throw new Error("Invalid text edge");
     if (i) {
+      const previous = variant.edges[choice.lines[i - 1].edge];
+      // lineEdges deliberately removes the whitespace at an automatic wrap
+      // point so that it does not affect the measured line. Keep that source
+      // whitespace in the layer, immediately before the hard break, so
+      // deleting the break in Photoshop still leaves words separated. An
+      // authored break contains a CR in this gap and must remain untouched.
+      const gap = graph.source.slice(previous.end, edge.start);
+      if (/^[ \t]+$/.test(gap)) {
+        text += gap;
+        for (let j = previous.end; j < edge.start; j++) map.push(j);
+      }
       text += "\r";
       map.push(-1);
     }
