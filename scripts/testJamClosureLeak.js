@@ -68,7 +68,7 @@ assert.ok(
   );
 });
 
-const fromLayerTextObject = bodyOf(text, "jamText.fromLayerTextObject = function (layerTextObject)", "\n        };")
+const fromLayerTextObject = bodyOf(text, "jamText.fromLayerTextObject = function (layerTextObject, alreadyNormalized)", "\n        };")
   // its own header is the one function expression allowed here
   .split("\n").slice(1).join("\n");
 assert.ok(
@@ -76,7 +76,7 @@ assert.ok(
   "fromLayerTextObject runs on the panel's poll: its units hook must stay hoisted:\n" + fromLayerTextObject
 );
 assert.ok(
-  fromLayerTextObject.indexOf("jamEngine.simplifyObject (layerTextObject, getUnitsHook)") >= 0,
+  fromLayerTextObject.indexOf("jamEngine.simplifyObject (layerTextObject, getUnitsHook, alreadyNormalized)") >= 0,
   "it must still pass the units hook, so typeUnit is still reported"
 );
 // Re-entered through fromPathComponentList when the text sits on a path

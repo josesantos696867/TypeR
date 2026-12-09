@@ -26,6 +26,7 @@ export {
   RiLayoutColumnLine as FiColumns,
   RiCommandLine as FiCommand,
   RiCornerUpLeftLine as FiCornerUpLeft,
+  RiCloseCircleLine as FiXCircle,
   RiFileCopyLine as FiCopy,
   RiCpuLine as FiCpu,
   RiCrosshair2Line as FiCrosshair,

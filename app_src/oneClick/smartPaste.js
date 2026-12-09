@@ -2,7 +2,8 @@ import { typeResolution } from "./textGraph";
 // Smart paste orchestration, shared by both hosts. It runs in the UXP host
 // and in the CEP panel; the host adapter only talks to Photoshop:
 //   adapter.capture(trigger) -> input (see bubblePlan.js) + { activeTextSize,
-//     activeTextUnit }
+//     activeTextUnit, vertical (new text is vertical there: TypeR Studio's
+//     Type tool) }
 //   adapter.measure(requests) -> replies (see measureSpec.js)
 //   adapter.resolveRunStyle(textStyle, run) -> textStyle (optional)
 //   adapter.useAtlas -> boolean
@@ -22,10 +23,12 @@ import { typeResolution } from "./textGraph";
 
 import { buildPlan, subpathsFromDescriptor } from "./bubblePlan";
 import { isPageLeak } from "./openBubble";
-import { chambersFor } from "./connected";
-import { planBubbleText, planChamberText, NoPlacementError } from "./layout";
+import { chambersFor, recoverClickedChamber } from "./connected";
+import { planText, planBubbleText, planChamberText, NoPlacementError } from "./layout";
 import { breakPointsFor } from "./hyphenation";
 import { clearGeometryCaches } from "./geometry";
+import { solverInternals } from "./solver";
+import { resolveStylePointText } from "../textLayerPayload";
 import { applySmartStroke } from "./smartStroke";
 import { autoSizePageKey, readAutoSizeReference, normalizeAutoSizeScale } from "./autoFontSize";
 import { isPunctuationOnlyText, disableLigaturesInRanges } from "./punctuationText";
@@ -114,6 +117,16 @@ export const styleForKind = (line, kind, roleStyles, source) => {
   return { style: line.style, role: null };
 };
 
+// A style taken from a vertical text is vertical (Photoshop keeps a text's
+// orientation with its layer), and sets its columns from the top unless it is
+// centred: Chinese and Japanese pages align their columns on the top
+export const isVerticalStyle = (style) => !!(style && style.textProps && style.textProps.layerText && style.textProps.layerText.orientation === "vertical");
+export const columnAnchor = (style) => {
+  const ranges = style && style.textProps && style.textProps.layerText && style.textProps.layerText.paragraphStyleRange;
+  const paragraph = ranges && ranges[0] && ranges[0].paragraphStyle;
+  return paragraph && paragraph.alignment === "center" ? "centre" : "start";
+};
+
 const validStyle = (style) => !!(style && style.textProps && style.textProps.layerText &&
   style.textProps.layerText.textStyleRange && style.textProps.layerText.textStyleRange[0] &&
   style.textProps.layerText.paragraphStyleRange && style.textProps.layerText.paragraphStyleRange[0]);
@@ -136,11 +149,48 @@ const sessionPlan = (plan) => ({
   selection: plan.selection,
 });
 
+// A line without the spaces around it (what a formatting marker or a refont
+// marker leaves behind): no candidate line starts or ends on a space, so the
+// layout would find no placement at all
+const trimmedLine = (line) => {
+  const text = line.text;
+  const lead = text.length - text.replace(/^\s+/, "").length;
+  const tail = text.length - text.replace(/\s+$/, "").length;
+  if (!lead && !tail) return line;
+  const out = { ...line, text: text.slice(lead, text.length - tail) };
+  if (Array.isArray(line.richTextRuns)) {
+    let at = 0;
+    const end = text.length - tail;
+    const runs = [];
+    for (let i = 0; i < line.richTextRuns.length; i++) {
+      const run = line.richTextRuns[i];
+      const runText = String((run && run.text) || "");
+      const from = Math.max(lead, at);
+      const to = Math.min(end, at + runText.length);
+      if (to > from) runs.push({ ...run, text: runText.slice(from - at, to - at) });
+      at += runText.length;
+    }
+    // Runs that do not spell the text cannot be trimmed: plain text then
+    out.richTextRuns = at === text.length && runs.length ? runs : null;
+  }
+  return out;
+};
+
 export const prepareSmartPaste = async (request, adapter) => {
   const settings = request.settings || {};
-  const lines = (request.lines || []).filter((line) => line && typeof line.text === "string" && line.text.trim());
+  const lines = (request.lines || []).filter((line) => line && typeof line.text === "string" && line.text.trim()).map(trimmedLine);
   if (!lines.length) throw new SmartPasteError("noText");
   clearGeometryCaches();
+  solverInternals.clearCaches();
+  try {
+    return await prepareSmartPasteInner(request, adapter, settings, lines);
+  } finally {
+    clearGeometryCaches();
+    solverInternals.clearCaches();
+  }
+};
+
+const prepareSmartPasteInner = async (request, adapter, settings, lines) => {
   const input = await adapter.capture(request.trigger || { source: "manual" });
   if (!input) throw new SmartPasteError("noSelection");
   input.readingOrder = settings.readingOrder === "ltr" ? "ltr" : "rtl";
@@ -165,6 +215,7 @@ export const prepareSmartPaste = async (request, adapter) => {
       throw new SmartPasteError("shape", error && error.message);
     }
   }
+  const handDrawn = !input.openPlan && (input.source === "rectangle" || input.source === "lasso");
   const wanted = settings.distribute === false ? 1 : Math.min(3, lines.length);
   const chambers = wanted > 1 && plan.source === "wand" && plan.connected && subpaths ? chambersFor(input, plan, subpaths, wanted, { autoClean: !!settings.autoClean, forceSplit: !!settings.forceSplit }) : [plan];
   const breakPoints = breakPointsFor(settings.hyphenation || "off");
@@ -184,16 +235,21 @@ export const prepareSmartPaste = async (request, adapter) => {
     }
     // Enlarged punctuation may shrink back as far as the style's own size can
     const enlargedBy = style === pageStyle ? 1 : parseFloat(style.punctuationOnlyScale);
-    const autoSize = settings.autoSize === true && !settings.keepSize && !punctuationOnly;
+    const autoSize = settings.autoSize === true && !handDrawn && !settings.keepSize && !punctuationOnly;
     const consistent = !picked.role && picked.style.bubbleType !== "shout" && picked.style.bubbleType !== "narration";
     ({ style, plan: chamber } = applySmartStroke(style, input, chamber));
+    const vertical = isVerticalStyle(style) || input.vertical === true;
     const payload = {
       text: line.text,
       richTextRuns: line.richTextRuns || null,
       style,
       direction: settings.direction,
       padding: settings.padding || 0,
-      autoWrap: settings.autoWrap === true,
+      vertical,
+      // A style that is not vertical itself (new text is, where it is pasted)
+      // is centred for horizontal lines: its columns are set from the top
+      anchor: isVerticalStyle(style) ? columnAnchor(style) : "start",
+      autoWrap: settings.autoWrap === true && !vertical,
     };
     const context = {
       page,
@@ -202,13 +258,26 @@ export const prepareSmartPaste = async (request, adapter) => {
       leanMeasure: !!adapter.leanMeasure,
       resolveRunStyle: adapter.resolveRunStyle,
       breakPoints,
-      sizePolicy: { minScale: (settings.minScale > 0 ? settings.minScale : 0.75) / enlargedBy, fixed: !!settings.keepSize,
+      hyphenationLanguage: settings.hyphenation || "off",
+      // Hand-drawn selections keep the style size.
+      sizePolicy: { minScale: (settings.minScale > 0 ? settings.minScale : 0.75) / enlargedBy, fixed: !!settings.keepSize || handDrawn,
         autoSize, autoSizeVariation: settings.autoSizeVariation, autoSizeScale: settings.autoSizeScale,
         referenceRatio: consistent ? referenceRatio : null },
     };
     let text;
     try {
-      text = await (chamber.connected ? planChamberText : planBubbleText)(chamber, payload, context);
+      if (wanted === 1 && !payload.autoWrap && !payload.vertical) {
+        const recovered = recoverClickedChamber(chamber);
+        if (recovered) {
+          try {
+            text = await planText(recovered, payload, context);
+            chamber = recovered;
+          } catch (error) {
+            if (!(error instanceof NoPlacementError)) throw error;
+          }
+        }
+      }
+      if (!text) text = await (chamber.connected ? planChamberText : planBubbleText)(chamber, payload, context);
     } catch (error) {
       if (i > 0 && error instanceof NoPlacementError) break;
       if (error instanceof NoPlacementError) throw new SmartPasteError("noPlacement", error.message, { textColor: chamber.textColor });
@@ -216,6 +285,9 @@ export const prepareSmartPaste = async (request, adapter) => {
     }
     sessions.push({
       plan: sessionPlan(chamber),
+      // The style this line is pasted with decides, like the classic paste:
+      // "Point text" or "Paragraph text", else the setting
+      pointText: !payload.autoWrap && resolveStylePointText(picked.style, !!settings.pointText),
       text: {
         params: text.params,
         renderedText: text.renderedText,
@@ -224,7 +296,9 @@ export const prepareSmartPaste = async (request, adapter) => {
         size: text.size,
         tier: text.tier,
         hyphenated: text.hyphenated,
-        autoWrap: settings.autoWrap === true,
+        vertical: payload.vertical,
+        target: payload.vertical ? { x: chamber.selection.xMid, y: chamber.selection.yMid } : text.target,
+        autoWrap: payload.autoWrap,
         axis: text.candidate.axis,
         top: text.candidate.top,
         bottom: text.candidate.bottom,
@@ -244,6 +318,7 @@ export const prepareSmartPaste = async (request, adapter) => {
   }
   return {
     documentId: input.documentId,
+    resolution: input.resolution,
     source: input.source,
     selectionBounds: input.selectionBounds,
     pointText: !settings.autoWrap && !!settings.pointText,
@@ -251,5 +326,6 @@ export const prepareSmartPaste = async (request, adapter) => {
     consumed: sessions.length,
     cleanupSkipped: plan.cleanupSkipped || null,
     autoSizeReference,
+    open: !!plan.open,
   };
 };

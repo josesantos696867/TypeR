@@ -313,6 +313,7 @@ const HOST_HELPERS = [
 ];
 const host = new Function(hostSource + "\nreturn {" + HOST_HELPERS.join(", ") + "};")();
 
+const mainSourceText = () => fs.readFileSync(path.join(root, "uxp-src/host/main.js"), "utf8");
 const loadPortModule = (photoshop) => {
   const filename = path.join(root, "uxp-src/host/photoshop.js");
   const stubs = {
@@ -459,27 +460,107 @@ shapes.forEach((bounds) => {
 
 // Root text uses an ordinal move; folder placement is covered by testTextLayerStack.js.
 const stackPhotoshop = (answers) => ({
-  action: { batchPlay: (commands) => [answers(commands[0])] },
+  action: { batchPlay: (commands) => commands.map(answers) },
   app: { activeDocument: { activeLayers: [{ parent: null }] } }, core: {}, constants: { LayerKind: {} },
 });
 const raiseCalls = [];
 const raisePort = loadPortModule(stackPhotoshop((command) => {
   raiseCalls.push(command);
   if (command._obj === "get" && command._target[0]._property === "group") return { group: true };
+  if (command._target?.[1]?._name === "TypeR Clean") return { _obj: "error" };
   return {};
 }))._internals;
 raisePort._raiseNewTextLayer();
-assert.deepStrictEqual(raiseCalls.map((command) => command._obj), ["get", "ungroup", "move"], "a clipped text is released, then raised");
-assert.deepStrictEqual(raiseCalls[2].to, { _ref: "layer", _enum: "ordinal", _value: "front" }, "the raise is Photoshop's Bring to Front");
-assert.deepStrictEqual(raiseCalls[2]._target, [{ _ref: "layer", _enum: "ordinal", _value: "targetEnum" }]);
+const stackEdits = raiseCalls.filter((command) => command._obj !== "get");
+assert.deepStrictEqual(stackEdits.map((command) => command._obj), ["ungroup", "move"], "a clipped text is released, then raised");
+assert.deepStrictEqual(stackEdits[1].to, { _ref: "layer", _enum: "ordinal", _value: "front" }, "the raise is Photoshop's Bring to Front");
+assert.deepStrictEqual(stackEdits[1]._target, [{ _ref: "layer", _enum: "ordinal", _value: "targetEnum" }]);
 const plainCalls = [];
-loadPortModule(stackPhotoshop((command) => { plainCalls.push(command._obj); return { group: false }; }))._internals._raiseNewTextLayer();
-assert.deepStrictEqual(plainCalls, ["get", "move"], "an unclipped text is only raised");
+loadPortModule(stackPhotoshop((command) => {
+  plainCalls.push(command._obj);
+  return command._target?.[1]?._name === "TypeR Clean" ? { _obj: "error" } : { group: false };
+}))._internals._raiseNewTextLayer();
+assert.ok(plainCalls.every((action) => action === "get"), "unclipped root text without a clean layer stays in place");
 // A text already in front: Photoshop refuses the move, which must not fail the paste
-const refusing = loadPortModule(stackPhotoshop((command) => (command._obj === "move" ? { _obj: "error", message: "The command \"Move\" is not currently available.", result: 1 } : { group: false })))._internals;
+const refusing = loadPortModule(stackPhotoshop((command) => (command._obj === "move" ? { _obj: "error", message: "The command \"Move\" is not currently available.", result: 1 } : { group: true })))._internals;
 assert.doesNotThrow(() => refusing._raiseNewTextLayer());
 assert.match(hostSource, /charIDToTypeID\("Frnt"\)/, "host.js brings the new text to the front the same way");
 assert.doesNotMatch(hostSource, /_topSlotOfStack|putIndex\(charID\.Layer, slot/, "host.js no longer moves a new text by index");
+
+/* ------------------------- batched reads ------------------------- */
+
+// Photoshop stops a batch at its first failed command and answers nothing
+// for the commands after it, unless the batch asks to continue (measured in
+// Photoshop 27.7). The simulator does the same.
+const stoppingPhotoshop = (answer, documents = 1) => ({
+  action: {
+    batchPlay: (commands, options) => {
+      const replies = [];
+      for (let i = 0; i < commands.length; i++) {
+        const reply = answer(commands[i]);
+        replies.push(reply);
+        if (reply && reply._obj === "error" && !(options && options.continueOnError)) break;
+      }
+      return replies;
+    },
+  },
+  app: { documents: { length: documents } },
+  core: {},
+  constants: { LayerKind: {} },
+});
+const refusedRead = { _obj: "error", result: -25920, message: "The object \u201clayer\u201d is not currently available." };
+const readProperty = (command) => (command._obj === "get" ? command._target[0]._property : null);
+const pixels = (value) => ({ _unit: "pixelsUnit", _value: value });
+// A cleaning layer deleted while the set was hidden: the others come back
+const shownLayers = [];
+const visibilityPort = loadPortModule(stoppingPhotoshop((command) => {
+  if (command._obj === "get") return command._target[1]._id === 12 ? refusedRead : { layerID: command._target[1]._id };
+  shownLayers.push(command);
+  return {};
+}))._internals;
+assert.deepStrictEqual(visibilityPort.getMany([11, 12, 13].map((id) => [{ _property: "layerID" }, { _ref: "layer", _id: id }])).map((reply) => reply._obj || reply.layerID),
+  [11, "error", 13], "a refused read must not hide the answers after it");
+assert.strictEqual(visibilityPort._setLayerVisibilityByIds([11, 12, 13, 14], true), 3);
+assert.strictEqual(shownLayers.length, 1);
+assert.strictEqual(shownLayers[0]._obj, "show");
+assert.deepStrictEqual(shownLayers[0].null.map((reference) => reference._id), [11, 13, 14], "the layers after a deleted one are shown again");
+// A command that changes the document still stops the batch it is in
+assert.throws(() => visibilityPort.playMany([{ _obj: "get", _target: [{ _property: "layerID" }, { _ref: "layer", _id: 12 }] }, { _obj: "show", null: [] }]), /not currently available/);
+assert.strictEqual(shownLayers.length, 1, "nothing runs after a failed command of a write batch");
+// Photoshop refuses the reads of the active layer: the panel still learns the selection
+const noTargetSnapshot = JSON.parse(loadPortModule(stoppingPhotoshop((command) => {
+  const property = readProperty(command);
+  if (property === "selection") return { selection: { top: pixels(10), left: pixels(20), bottom: pixels(110), right: pixels(220) } };
+  if (property === "targetLayersIDs") return { targetLayersIDs: [] };
+  if (property === "itemIndex") return { itemIndex: 4 };
+  return refusedRead;
+})).methods.getTypeRPanelSnapshot({}));
+assert.ok(noTargetSnapshot.selection, "the selection is read although the layer reads before it failed");
+assert.deepStrictEqual([noTargetSnapshot.selection.left, noTargetSnapshot.selection.top, noTargetSnapshot.selection.right, noTargetSnapshot.selection.bottom], [20, 10, 220, 110]);
+assert.deepStrictEqual(noTargetSnapshot.layers, []);
+// The panel reads the stroke of the active text as host.js does: its
+// position, a grayscale document's gray, a stroke kept in a list, no rounding
+const activeTextWith = (layerEffects) => JSON.parse(loadPortModule(stoppingPhotoshop((command) => {
+  const property = readProperty(command);
+  if (property === "textKey") return { textKey: { textKey: "Hi", textStyleRange: [], paragraphStyleRange: [] } };
+  if (property === "layerID") return { layerID: 5 };
+  if (property === "bounds") return { bounds: { top: pixels(1), left: pixels(2), bottom: pixels(31), right: pixels(42) } };
+  if (property === "layerEffects") return layerEffects ? { layerEffects } : refusedRead;
+  return {};
+})).methods.getActiveLayerText());
+const frame = (color, extra = {}) => Object.assign({ _obj: "frameFX", enabled: true, style: { _enum: "frameStyle", _value: "outsetFrame" }, size: pixels(3), opacity: { _unit: "percentUnit", _value: 80 }, color }, extra);
+assert.deepStrictEqual(activeTextWith({ frameFX: frame({ _obj: "RGBColor", red: 12.5, grain: 0, blue: 255 }) }).stroke,
+  { enabled: true, position: "outer", size: 3, opacity: 80, color: { r: 12.5, g: 0, b: 255 } });
+assert.deepStrictEqual(activeTextWith({ frameFX: frame({ _obj: "grayscale", gray: 100 }) }).stroke.color, { r: 0, g: 0, b: 0 }, "a black stroke of a grayscale document is black");
+assert.deepStrictEqual(activeTextWith({ frameFX: frame({ _obj: "grayscale", gray: 0 }, { style: { _enum: "frameStyle", _value: "insetFrame" } }) }).stroke,
+  { enabled: true, position: "other", size: 3, opacity: 80, color: { r: 255, g: 255, b: 255 } });
+assert.deepStrictEqual(activeTextWith({ frameFXMulti: [frame({ _obj: "RGBColor", red: 1, grain: 2, blue: 3 }, { enabled: false })] }).stroke,
+  { enabled: false, position: "outer", size: 3, opacity: 80, color: { r: 1, g: 2, b: 3 } }, "a stroke kept in a list is read");
+const unstroked = activeTextWith(null);
+assert.strictEqual(unstroked.stroke, null, "a layer without effects has no stroke");
+assert.strictEqual(unstroked.layerId, 5, "and its text is still read");
+// Undo sync: a hidden panel hears no history move, so it is told where the history stands when it shows again
+assert.match(mainSourceText(), /if \(!wasVisible\) onHistoryChanged\(\);/, "main.js must resync the history when the panel shows again");
 
 /* -------------- auto-centre and size +/- helpers vs host.js -------------- */
 
@@ -638,15 +719,17 @@ const simulatedPhotoshop = () => {
     const layer = sim.layers[ref._id !== undefined ? ref._id : sim.active];
     if (d._obj === "get") {
       if (sim.stack && property === "numberOfLayers") return { numberOfLayers: sim.stack.length };
-      if (sim.stack && ref._index !== undefined && !property) {
+      if (sim.stack && ref._index !== undefined) {
         const entry = sim.layers[sim.stack[ref._index - 1]];
-        return { layerID: entry.id, visible: true, textKey: textKeyOf(entry), boundsNoEffects: unitBounds(layerBox(entry)) };
+        const full = { layerID: entry.id, visible: true, layerKind: 3, textKey: textKeyOf(entry), boundsNoEffects: unitBounds(layerBox(entry)) };
+        return property ? { [property]: full[property] } : full;
       }
       if (ref._ref === "channel" && ref._name) return sim.channels[ref._name] ? { channelName: ref._name } : { _obj: "error", result: -25922 };
       if (property === "targetLayersIDs") return { targetLayersIDs: (sim.targets || [sim.active]).map((id) => ({ _ref: "layer", _id: id })) };
       if (property === "selection") return sim.selection ? { selection: unitBounds(sim.selection) } : {};
       if (property === "resolution") return { resolution: 72 };
       if (property === "width" || property === "height") return { [property]: { _unit: "pixelsUnit", _value: 1000 } };
+      if (property === "layerKind") return { layerKind: 3 };
       if (property === "layerID") return { layerID: layer.id };
       if (property === "textKey") return { textKey: textKeyOf(layer) };
       if (property === "textStyle") return { textStyle: { size: { _unit: "pointsUnit", _value: layer.size } } };

@@ -8,31 +8,35 @@
 // richTextRuns: [{ text, bold, italic, textStyle }], direction }.
 
 import { lineParams } from "./measureSpec";
+import { breaksAt, hasWideLetter, isSquareLetter, charactersOf } from "./cjk";
 
 const clone = (value) => JSON.parse(JSON.stringify(value));
 
-// Interned measuring keys: long serialized styles become short ids
-let identityBuckets = {};
-let identityCount = 0;
-let identitySerial = 0;
-const internKey = (value) => {
-  const text = String(value);
-  const bucketKey = "l" + text.length;
-  let bucket = identityBuckets[bucketKey];
-  if (bucket) {
-    for (let i = 0; i < bucket.length; i++) if (bucket[i].value === text) return bucket[i].key;
-  }
-  if (identityCount >= 32768) {
-    identityBuckets = {};
-    identityCount = 0;
-    bucket = null;
-  }
-  if (!bucket) bucket = identityBuckets[bucketKey] = [];
-  const key = "k" + ++identitySerial;
-  bucket.push({ value: text, key });
-  identityCount++;
-  return key;
+// Bounded LRU interners for low-cardinality style/paragraph/layer metadata so
+// edge keys stay compact and deterministic without clearing or invalidating
+// measureSpec's shared metric cache after 200-300 bubbles.
+const createInterner = (prefix, limit) => {
+  const map = new Map();
+  let serial = 0;
+  return (value) => {
+    const text = String(value);
+    const existing = map.get(text);
+    if (existing !== undefined) {
+      map.delete(text);
+      map.set(text, existing);
+      return existing;
+    }
+    if (map.size >= limit) {
+      map.delete(map.keys().next().value);
+    }
+    const key = prefix + ++serial;
+    map.set(text, key);
+    return key;
+  };
 };
+const internStyleKey = createInterner("s", 2048);
+const internParagraphKey = createInterner("p", 512);
+const internLayerKey = createInterner("l", 512);
 
 export const stableKey = (value) => {
   if (value === null || typeof value !== "object") return JSON.stringify(value);
@@ -108,9 +112,10 @@ const protectedCharacters = (source, styles, data) => {
   const out = [];
   for (let i = 0; i < source.length; i++) out[i] = styles[i].noBreak === true;
   const re = /https?:\/\/\S+|www\.\S+|\b[A-Z]{2,7}\b|\b[A-Z][a-z]+\b/g;
+  const nouns = data.hyphenationLanguage === "de";
   let m;
   while ((m = re.exec(source)) !== null) {
-    if (/^[A-Z][a-z]+$/.test(m[0]) && (sentenceStart(source, m.index) || COMMON_OPENINGS.test(m[0]))) continue;
+    if (/^[A-Z][a-z]+$/.test(m[0]) && (nouns || sentenceStart(source, m.index) || COMMON_OPENINGS.test(m[0]))) continue;
     for (let j = m.index; j < m.index + m[0].length; j++) out[j] = true;
   }
   const phrases = data.protectedPhrases || [];
@@ -126,7 +131,7 @@ const protectedCharacters = (source, styles, data) => {
   return out;
 };
 
-const LONG_WORD = /[A-Za-zÀ-ɏœŒ]+(?:['’][A-Za-zÀ-ɏœŒ]+)*/g;
+const LONG_WORD = /[A-Za-zÀ-ɏœŒЀ-ӿ]+(?:['’][A-Za-zÀ-ɏœŒЀ-ӿ]+)*/g;
 
 // The whole-word text, plus up to two variants that each insert one hyphen
 // in a long word (only when hyphenation is allowed)
@@ -175,28 +180,48 @@ const lineEdges = (variant, styles, maxLineChars, countOnly, limit) => {
   const n = terminal ? terminal.end : s.length;
   const starts = [0];
   const ends = [];
+  // The breaks with nothing between the two lines (Chinese, Japanese): the
+  // node that starts there
+  const tight = {};
+  // The breaks at an ideographic space: as wide as the font's square
+  const wideGaps = {};
+  const unspaced = hasWideLetter(s);
   const map = variant.map;
   for (let i = 0; i < n; i++) {
     const index = map ? map[i] : i;
     const next = map ? map[Math.min(n - 1, i + 1)] : i + 1;
     const locked = styles[index] && styles[index].noBreak && styles[next] && styles[next].noBreak;
     const ch = s.charAt(i);
+    // Between two ideographs or kana a line breaks without a space, unless a
+    // mark that cannot start or end a line stands there
+    // Not before the pause that ends the text: it stays with the words before it
+    if (unspaced && i > 0 && starts[starts.length - 1] !== i && !(terminal && i === terminal.at) && breaksAt(s, i, true)) {
+      const before = map ? map[i - 1] : i - 1;
+      if (!(styles[before] && styles[before].noBreak && styles[index] && styles[index].noBreak)) {
+        ends.push(i);
+        tight[starts.length] = true;
+        starts.push(i);
+      }
+    }
     if (ch === "\r" || ch === "\n") {
       ends.push(i);
       starts.push(i + 1);
-    } else if (ch === " " || ch === "\t") {
+    } else if (ch === " " || ch === "\t" || ch === "\u3000") {
       // Several spaces in a row are one break: the line ends before the first
       // and the next one starts after the last ("a  b" could not break at all)
       let last = i;
       let free = !locked;
-      while (last + 1 < n && (s.charAt(last + 1) === " " || s.charAt(last + 1) === "\t")) {
+      let wide = ch === "\u3000";
+      while (last + 1 < n && (s.charAt(last + 1) === " " || s.charAt(last + 1) === "\t" || s.charAt(last + 1) === "\u3000")) {
         last++;
+        if (s.charAt(last) === "\u3000") wide = true;
         const at = map ? map[last] : last;
         const after = map ? map[Math.min(n - 1, last + 1)] : last + 1;
         if (!(styles[at] && styles[at].noBreak && styles[after] && styles[after].noBreak)) free = true;
       }
       if (free) {
         ends.push(i);
+        if (wide) wideGaps[starts.length] = true;
         starts.push(last + 1);
       }
       i = last;
@@ -216,7 +241,10 @@ const lineEdges = (variant, styles, maxLineChars, countOnly, limit) => {
       if (to < from || (to === from && !blank)) continue;
       const text = s.substring(from, to);
       if (/[\r\n]/.test(text)) break;
-      if ((!blank && !/\S/.test(text)) || /^\s|\s$/.test(text) || text.length > (maxLineChars || 180)) continue;
+      if ((!blank && !/\S/.test(text)) || /^\s|\s$/.test(text)) continue;
+      // Too long a line; a single piece stays whatever the short caps of a
+      // long text without spaces (a Latin word in it), or no line could hold it
+      if (text.length > (maxLineChars || 180) && !(maxLineChars < 64 && j === i)) continue;
       // A final pause stays with the preceding words (unless authored alone)
       if (to === n && /^(\.{2,}|…+|-)$/.test(text) && from > 0 && s.charAt(from - 1) !== "\r" && s.charAt(from - 1) !== "\n") continue;
       // In a hyphen variant the inserted hyphen must be the chosen break
@@ -233,6 +261,8 @@ const lineEdges = (variant, styles, maxLineChars, countOnly, limit) => {
   if (countOnly) return count;
   variant.nodes = starts.length + 1;
   variant.edges = edges;
+  variant.tight = tight;
+  variant.wideGaps = wideGaps;
   return edges;
 };
 
@@ -244,7 +274,7 @@ const styleKey = (style) => {
     if (value.baseParentStyle) stripColor(value.baseParentStyle);
   };
   stripColor(c);
-  return internKey(stableKey(c));
+  return internStyleKey(stableKey(c));
 };
 
 // Layer-level fields that change glyph rendering
@@ -299,9 +329,10 @@ const lineSpec = (edge, styles, baseSize, dpi, paragraph, kern) => {
   let signature = "";
   for (let i = 0; i < ranges.length; i++) signature += ranges[i].from + ":" + ranges[i].to + ":" + rangeKeys[i] + "|";
   edge.spec = { ranges, kerning };
-  if (!styles._paragraphKey) styles._paragraphKey = JSON.stringify(paragraph);
-  edge.key = internKey(edge.text + "|" + baseSize + "|" + dpi + "|" + signature + "|" + JSON.stringify(kerning) + "|" +
-    styles._paragraphKey + "|" + styles._measurementLayerKey);
+  if (!styles._paragraphKey) styles._paragraphKey = internParagraphKey(JSON.stringify(paragraph));
+  const kernKey = kerning.length ? JSON.stringify(kerning) : "";
+  edge.key = edge.text + "\x01" + baseSize + "\x01" + dpi + "\x01" + signature + "\x01" + kernKey + "\x01" +
+    styles._paragraphKey + "\x01" + styles._measurementLayerKey;
   return edge;
 };
 
@@ -347,6 +378,7 @@ export const compileGraph = (input, options) => {
   const data = clone(input);
   data.allowHyphen = !!options.allowHyphen;
   data.breakPoints = options.breakPoints;
+  data.hyphenationLanguage = options.hyphenationLanguage || null;
   const recolored = applyTextColor(data, options.textColor);
   // The stroke is applied after the text is placed: never measured
   const stroke = recolored && !options.preserveRecoloredStroke ? null : data.style.stroke || null;
@@ -364,7 +396,14 @@ export const compileGraph = (input, options) => {
   data.text = source;
   if (!/\S/.test(source) || source.length > 1500) throw new Error("Unsupported text length");
   const styles = canonicalMap.map((i) => originalStyles[i]);
-  styles._measurementLayerKey = measurementLayerKey(data.style.textProps.layerText);
+  // A vertical text is measured and set vertical, its columns from the top
+  // ("start") or around their middle
+  const vertical = !!options.vertical;
+  const anchor = vertical && options.anchor === "start" ? "start" : "centre";
+  const shapeLayer = data.style.textProps.layerText;
+  if (vertical) shapeLayer.orientation = "vertical";
+  else if (shapeLayer.orientation === "vertical") shapeLayer.orientation = "horizontal";
+  styles._measurementLayerKey = internLayerKey(measurementLayerKey(shapeLayer) + (anchor === "start" ? "|start" : ""));
   // Protected words get a no-break copy of their style
   const locks = protectedCharacters(source, styles, data);
   const original = [];
@@ -404,7 +443,9 @@ export const compileGraph = (input, options) => {
   let variants = textVariants(source, styles, data, options.maxHyphenVariants);
   let edgeCount = 0;
   let overflow = false;
-  if ((source.match(/\S+/g) || []).length >= 40) {
+  // A text without spaces between its words breaks at every character
+  const unspaced = source.length >= 40 && hasWideLetter(source);
+  if (unspaced || (source.match(/\S+/g) || []).length >= 40) {
     for (let i = 0; i < variants.length; i++) {
       edgeCount += lineEdges(variants[i], styles, 180, true, 2400 - edgeCount);
       if (edgeCount > 2400) { overflow = true; break; }
@@ -420,6 +461,12 @@ export const compileGraph = (input, options) => {
   if (overflow && edgeCount > 2300) {
     variants = [variants[0]];
     lists = [lineEdges(variants[0], styles, 64)];
+    // Still too many: a long text in Chinese or Japanese, where no line of a
+    // bubble is that long. Shorter lines, down to eight characters.
+    const caps = [48, 36, 28, 22, 18, 14, 12, 10, 8];
+    for (let i = 0; unspaced && lists[0].length > 2300 && i < caps.length; i++) {
+      if (lineEdges(variants[0], styles, caps[i], true, 2300) <= 2300 || i === caps.length - 1) lists = [lineEdges(variants[0], styles, caps[i])];
+    }
   }
   let total = 0;
   for (let i = 0; i < variants.length; i++) {
@@ -430,19 +477,44 @@ export const compileGraph = (input, options) => {
       total++;
     }
   }
-  const graph = { data, source, originalSource, canonicalMap, styles, baseSize, paragraph, variants, stroke, dpi };
+  const graph = { data, source, originalSource, canonicalMap, styles, baseSize, paragraph, variants, stroke, dpi, vertical, anchor };
   if (total + probesForGraph(graph).probes.length > 2400) {
     throw new Error("Too many layout candidates; shorten the translation or add line breaks.");
   }
   return graph;
 };
 
-// Font probes: "x" for the x-height and "x x" for the word space, per style
+// Whether some lines of the text break with nothing between them
+const hasTightBreaks = (graph) => {
+  const tight = graph.variants[0].tight;
+  for (const node in tight) if (Object.prototype.hasOwnProperty.call(tight, node)) return true;
+  return false;
+};
+
+// Strokes too thin or too small to tell a font's square by
+const THIN_LETTERS = "\u4e00\u4e8c\u4e09\u4e28\u4e36\u4e3f\u4e59\u4e85\u3005\u3006\u3007\u3063\u3083\u3085\u3087\u3041\u3043\u3045\u3047\u3049\u30c3\u30e3\u30e5\u30e7\u30a1\u30a3\u30a5\u30a7\u30a9\u3078\u30d8\u304f\u3057\u3064\u30ce\u30cf\u30cb";
+
+// Font probes: "x" for the x-height and "x x" for the word space, per style.
+// A style that sets ideographs or kana of a text that breaks between its
+// characters also gets one of them, alone and twice in a row: what the font's
+// square advances by (wides: { style, one, two }). A style of Latin words
+// alone gets none: its font may have no such character.
 export const probesForGraph = (graph) => {
+  if (graph._probesCache) return graph._probesCache;
   const keys = {};
+  const seenStyles = {};
   const probes = [];
   const spaces = [];
+  const wides = [];
+  const tight = hasTightBreaks(graph);
+  const characters = tight ? charactersOf(graph.source) : null;
+  const styleKeys = graph.styles._keys;
   for (let i = 0; i < graph.styles.length; i++) {
+    const styleKey = styleKeys && styleKeys[i];
+    if (styleKey) {
+      if (seenStyles[styleKey]) continue;
+      seenStyles[styleKey] = true;
+    }
     const probe = { text: "x", indices: [i] };
     lineSpec(probe, graph.styles, graph.baseSize, graph.dpi, graph.paragraph, []);
     if (keys[probe.key]) continue;
@@ -451,8 +523,36 @@ export const probesForGraph = (graph) => {
     const space = { text: "x x", indices: [i, i, i] };
     lineSpec(space, graph.styles, graph.baseSize, graph.dpi, graph.paragraph, []);
     spaces.push(space);
+    if (!tight) continue;
+    // The first such character set in this style whose ink fills its square
+    // (not "一"), or the first one
+    let letter = "";
+    let any = "";
+    const style = styleKeys[i];
+    for (let c = 0, at = 0; c < characters.length; at += characters[c].length, c++) {
+      if (styleKeys[at] !== style || !isSquareLetter(characters[c])) continue;
+      if (!any) any = characters[c];
+      if (THIN_LETTERS.indexOf(characters[c]) < 0) {
+        letter = characters[c];
+        break;
+      }
+    }
+    letter = letter || any;
+    if (!letter) continue;
+    const indices = (count) => {
+      const out = [];
+      for (let k = 0; k < count; k++) out.push(i);
+      return out;
+    };
+    const one = { text: letter, indices: indices(letter.length) };
+    const two = { text: letter + letter, indices: indices(letter.length * 2) };
+    lineSpec(one, graph.styles, graph.baseSize, graph.dpi, graph.paragraph, []);
+    lineSpec(two, graph.styles, graph.baseSize, graph.dpi, graph.paragraph, []);
+    wides.push({ style, one, two });
   }
-  return { probes, spaces };
+  const result = { probes, spaces, wides };
+  graph._probesCache = result;
+  return result;
 };
 
 const inkMidpoint = (reply) => reply?.bounds ? (reply.bounds.left + reply.bounds.right) / 2 : NaN;
@@ -460,7 +560,7 @@ const inkMidpoint = (reply) => reply?.bounds ? (reply.bounds.left + reply.bounds
 const centreWrappedParagraphs = async (paragraphs, params, graph, size, measure) => {
   const paragraph = params.layerText.paragraphStyleRange[0].paragraphStyle;
   const wrapped = paragraphs.filter(({ withSeparator }) => withSeparator);
-  const request = (edge) => ({ kind: "line", params: lineParams(edge, params, graph.baseSize, graph.dpi, size) });
+  const request = (edge) => ({ kind: "line", params: lineParams(edge, params, graph.baseSize, graph.dpi, null, size) });
   // Photoshop includes the separator in the centered advance. Measure it in
   // the finished style and size, where the tab stops may differ from the solver's.
   const requests = [];
@@ -580,7 +680,8 @@ export const composeText = async (graph, choice, page, box, measure) => {
     }
   }
   const p = clone(lt.paragraphStyleRange[0].paragraphStyle);
-  p.alignment = "center";
+  // The columns of a vertical text set from the top are aligned on it
+  p.alignment = graph.vertical && graph.anchor === "start" ? "left" : "center";
   p.hyphenate = false;
   p.spaceBefore = 0;
   p.spaceAfter = 0;
@@ -592,18 +693,29 @@ export const composeText = async (graph, choice, page, box, measure) => {
   lt.textStyleRange = ranges;
   lt.kerningRange = kerning;
   lt.paragraphStyleRange = [{ from: 0, to: text.length, paragraphStyle: p }];
-  if (paragraphs.some(({ withSeparator }) => withSeparator)) {
+  if (!graph.vertical && paragraphs.some(({ withSeparator }) => withSeparator)) {
     lt.paragraphStyleRange = await centreWrappedParagraphs(paragraphs, params, graph, choice.size, measure);
   }
-  lt.textShape = box ? [{
-    textType: "box", orientation: "horizontal",
-    // Start tall; the host fits the frame to its rendered contents and centres it.
-    bounds: { top: 0, left: 0, right: box.width * 72 / page.resolution, bottom: box.height * 3 * 72 / page.resolution },
-  }] : [{ textType: "point", orientation: "horizontal" }];
-  lt.textClickPoint = {
-    horizontal: ((box ? box.left : choice.axis) / page.width) * 100,
-    vertical: ((box ? box.top : choice.lines[0].baseline) / page.height) * 100,
-  };
+  if (graph.vertical) {
+    // Laid out a quarter turn back (see turnedPlan in layout.js): the axis
+    // runs down the page and the first line is the column on the right
+    lt.orientation = "vertical";
+    lt.textShape = [{ textType: "point", orientation: "vertical" }];
+    lt.textClickPoint = {
+      horizontal: ((page.width - choice.lines[0].baseline) / page.width) * 100,
+      vertical: (choice.axis / page.height) * 100,
+    };
+  } else {
+    lt.textShape = box ? [{
+      textType: "box", orientation: "horizontal",
+      // Start tall; the host fits the frame to its rendered contents and centres it.
+      bounds: { top: 0, left: 0, right: box.width * 72 / page.resolution, bottom: box.height * 3 * 72 / page.resolution },
+    }] : [{ textType: "point", orientation: "horizontal" }];
+    lt.textClickPoint = {
+      horizontal: ((box ? box.left : choice.axis) / page.width) * 100,
+      vertical: ((box ? box.top : choice.lines[0].baseline) / page.height) * 100,
+    };
+  }
   return { params, renderedText: text, sourceMap: map };
 };
 

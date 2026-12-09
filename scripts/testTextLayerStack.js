@@ -100,7 +100,7 @@ for (const background of [false, true]) {
 
 // CEP shares the same rule, including an already-first layer and nested folders.
 const hostSource = fs.readFileSync(path.join(root, 'app_src/host.js'), 'utf8');
-const raiseSource = hostSource.slice(hostSource.indexOf('function _raiseNewTextLayer()'), hostSource.indexOf('function _createAndSetLayerText('));
+const raiseSource = hostSource.slice(hostSource.indexOf('function _raiseNewTextLayer('), hostSource.indexOf('function _createAndSetLayerText('));
 for (const alreadyFirst of [false, true]) {
   const folder = { typename: 'LayerSet', parent: { typename: 'LayerSet' }, layers: [] };
   const first = { id: 1, parent: folder };

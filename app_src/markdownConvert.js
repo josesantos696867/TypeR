@@ -23,16 +23,28 @@ const findUnescapedToken = (text, token, start) => {
   return index;
 };
 
+const MARKDOWN_MARKER_BY_TOKEN = {
+  "***": MARKDOWN_MARKERS[0],
+  "___": MARKDOWN_MARKERS[1],
+  "**": MARKDOWN_MARKERS[2],
+  "__": MARKDOWN_MARKERS[3],
+  "*": MARKDOWN_MARKERS[4],
+  "_": MARKDOWN_MARKERS[5],
+};
+const MARKDOWN_TOKEN_RE = /\*{1,3}|_{1,3}/g;
+
 const findNextMarker = (text, start) => {
-  let best = null;
-  for (const marker of MARKDOWN_MARKERS) {
-    const index = findUnescapedToken(text, marker.token, start);
-    if (index === -1) continue;
-    if (!best || index < best.index || (index === best.index && marker.token.length > best.marker.token.length)) {
-      best = { index, marker };
+  MARKDOWN_TOKEN_RE.lastIndex = start;
+  let match;
+  while ((match = MARKDOWN_TOKEN_RE.exec(text)) !== null) {
+    const index = match.index;
+    if (isEscapedMarkdown(text, index)) {
+      MARKDOWN_TOKEN_RE.lastIndex = index + 1;
+      continue;
     }
+    return { index, marker: MARKDOWN_MARKER_BY_TOKEN[match[0]] };
   }
-  return best;
+  return null;
 };
 
 // Fim da linha que comeca em `start`: a primeira quebra, ou o fim do texto.

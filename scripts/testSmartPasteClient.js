@@ -126,6 +126,13 @@ const baseState = () => ({
   assert.notStrictEqual(betaPage.autoSizePage, client.buildSmartPasteRequest({ ...state, smartPasteAutoSize: true, currentTabId: "tab-b" }, null).request.settings.autoSizePage);
   const nextPage = client.buildSmartPasteRequest({ ...state, smartPasteAutoSize: true, currentTabId: "tab-a", currentLineIndex: 6 }, null).request.settings;
   assert.notStrictEqual(betaPage.autoSizePage, nextPage.autoSizePage);
+
+  // The text type sent is the setting: each line's own style decides before
+  // it in the engine, so a "Paragraph text" selected style does not turn the
+  // lines of other styles into paragraphs
+  assert.strictEqual(client.buildSmartPasteRequest({ ...state, pastePointText: true }, null).request.settings.pointText, true);
+  assert.strictEqual(client.buildSmartPasteRequest({ ...state, pastePointText: true, currentStyle: { ...state.currentStyle, textType: "paragraph" } }, null).request.settings.pointText, true);
+  assert.strictEqual(client.buildSmartPasteRequest({ ...state, pastePointText: true, currentStyle: { ...state.currentStyle, textType: "paragraph" } }, null).request.lines[0].style.textType, "paragraph");
   // The reading order of the page is its own setting, not the text direction
   assert.strictEqual(client.buildSmartPasteRequest({ ...state, direction: "ltr" }, null).request.settings.readingOrder, "rtl", "manga by default");
   assert.strictEqual(client.buildSmartPasteRequest({ ...state, readingOrder: "ltr" }, null).request.settings.readingOrder, "ltr", "comics and manhwa");

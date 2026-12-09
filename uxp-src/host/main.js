@@ -451,7 +451,8 @@ async function evalScript(script) {
   // fail ("the command Set is not available"), which turned every style
   // applied to a text layer into "no text layer selected" in 3.0.2
   const changesDocument = DOCUMENT_CHANGING_CALLS[call.name] === "set";
-  if (changesDocument) await restoreFocus("call");
+  const focusSeqBefore = panelFocusSeq;
+  const preRestored = changesDocument ? await restoreFocus("call") : true;
   try {
     const result = await method(...call.args);
     const text = result === undefined || result === null ? "" : String(result);
@@ -464,7 +465,7 @@ async function evalScript(script) {
   } finally {
     if (Object.prototype.hasOwnProperty.call(DOCUMENT_CHANGING_CALLS, call.name)) {
       onPhotoshopEvent(DOCUMENT_CHANGING_CALLS[call.name], { _isCommand: true });
-      if (changesDocument) await restoreFocus("call");
+      if (changesDocument && (!preRestored || panelFocusSeq !== focusSeqBefore)) await restoreFocus("call");
     }
   }
 }
@@ -641,6 +642,7 @@ function handlePanelMessage(message, generation, channel) {
   pendingRendererFailure = null;
   panelStartup.bridgeReady();
   if (message.type === "ready") {
+    lastPostedHistory = null;
     debugNote('bridge.ready', channel);
     return;
   }
@@ -650,6 +652,7 @@ function handlePanelMessage(message, generation, channel) {
   if (message.type === "focusState") {
     panelEditing = !!message.editing;
     panelFocused = message.focused !== false;
+    if (panelFocused) panelFocusSeq++;
     return;
   }
   if (message.type === "appReady") {
@@ -878,29 +881,37 @@ function processorArch() {
 const EVENT_IDS = { select: 1936483188, set: 1936028772, move: 1836021349 };
 
 function onPhotoshopEvent(name, descriptor) {
+  if (!panelVisible) return;
   const eventID = EVENT_IDS[name];
   if (!eventID) return;
-  let eventData = descriptor || {};
+  let data;
   try {
-    eventData = JSON.parse(JSON.stringify(eventData));
+    data = "ver1," + JSON.stringify({ eventID, eventData: descriptor || {} });
   } catch (error) {
-    eventData = {};
+    data = "ver1," + JSON.stringify({ eventID, eventData: {} });
   }
-  post({ type: "psEvent", data: "ver1," + JSON.stringify({ eventID, eventData }) });
+  post({ type: "psEvent", data });
 }
 
 // History moves (undo, redo, a History panel click) for the smart paste's
 // undo sync. CEP has no such event: its panel checks history lazily.
 const HISTORY_EVENT_ID = 1215591779;
+let lastPostedHistory = null;
 
 function onHistoryChanged() {
+  if (!panelVisible) return;
+  if (typeof smartPaste.hasTrackedHistory === "function" && !smartPaste.hasTrackedHistory()) return;
   let snapshot = null;
   try {
-    snapshot = JSON.parse(smartPaste.methods.getHistorySnapshot());
+    snapshot = typeof smartPaste.getHistorySnapshotObj === "function"
+      ? smartPaste.getHistorySnapshotObj({ known: lastPostedHistory })
+      : JSON.parse(smartPaste.methods.getHistorySnapshot());
   } catch (error) {
     snapshot = null;
   }
-  if (snapshot) post({ type: "psEvent", data: "ver1," + JSON.stringify({ eventID: HISTORY_EVENT_ID, eventData: snapshot }) });
+  if (!snapshot || snapshot.unchanged) return;
+  lastPostedHistory = { documentId: snapshot.documentId, current: snapshot.current, count: snapshot.count };
+  post({ type: "psEvent", data: "ver1," + JSON.stringify({ eventID: HISTORY_EVENT_ID, eventData: snapshot }) });
 }
 
 /* ======================== keyboard ======================== */
@@ -942,17 +953,21 @@ let panelEditing = false;
 // Until the page says otherwise: web/focus.js reports as it starts, before
 // appReady, which therefore leaves this alone
 let panelFocused = true;
+let panelFocusSeq = 0;
 
 // reason: "call" after a document change made from the panel, "panel" asked
 // by the page (its pointer left and nothing is being edited), "reader" for a
-// tooltip theft
+// tooltip theft. Returns true when focus is not held by the WebView (already
+// outside or successfully released), false if Photoshop was busy and a follow-up
+// restore is still needed.
 async function restoreFocus(reason) {
-  if (restoringFocus) return;
-  const windowsWebView = !!(view && viewOnPanel && os.platform() === "win32");
-  // Queued pointer exits and tooltip reports can predate the current editor focus.
-  if (panelEditing || (reason === "call" && windowsWebView && !panelFocused)) {
+  if (restoringFocus) return false;
+  const hasWebView = !!(view && viewOnPanel);
+  const windowsWebView = !!(hasWebView && os.platform() === "win32");
+  // Queued pointer exits can predate the current editor focus.
+  if (panelEditing || (reason === "call" && hasWebView && !panelFocused)) {
     focusSkips++;
-    return;
+    return true;
   }
   restoringFocus = true;
   try {
@@ -963,17 +978,19 @@ async function restoreFocus(reason) {
     if (windowsWebView) {
       keysHelper.requestFocusRelease().catch((error) => debugNote("focus.request", String((error && error.message) || error)));
     }
-    await photoshop._internals.modal("TypeR", async () => {
+    return await photoshop._internals.modal("TypeR", async () => {
       // A busy Photoshop can defer modal entry while the user refocuses the panel.
       if (panelEditing) {
         focusSkips++;
-        return;
+        return true;
       }
       await ps.app.bringToFront();
       focusRestores++;
+      return true;
     });
   } catch (error) {
     debugNote("focus.restore", String((error && error.message) || error));
+    return false;
   } finally {
     restoringFocus = false;
   }
@@ -1063,16 +1080,22 @@ uxp.entrypoints.setup({
         const wasVisible = panelVisible;
         attachView();
         panelVisible = true;
+        if (typeof keysHelper.setPanelVisible === "function") keysHelper.setPanelVisible(true);
         panelStartup.setVisible(true);
         // A panel may be created hidden long before the user opens it.
         // Start a fresh visible grace period and invalidate old async reads.
         if (!wasVisible && webViewAttempt) watchWebViewRefusal(viewGeneration, webViewAttempt);
         recoverRenderer();
         post({ type: "visibility", hidden: false });
+        // History moves are not reported to a hidden panel: tell it where the
+        // history stands now, or an Undo made meanwhile leaves the script on
+        // the line after the paste it removed
+        if (!wasVisible) onHistoryChanged();
       },
       hide() {
         if (crashTrace) crashTrace.note("lifecycle", "panel hide");
         panelVisible = false;
+        if (typeof keysHelper.setPanelVisible === "function") keysHelper.setPanelVisible(false);
         refusalWatchGeneration++;
         panelStartup.setVisible(false);
         clearProbes();

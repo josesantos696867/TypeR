@@ -14,8 +14,8 @@ for (const file of ["app_src/host.js", "uxp-src/host/photoshop.js"]) {
     _liveSelectionBounds: () => bounds,
     _makeWorkPathFromSelection: value => { tolerance = value; },
     _smartReadWorkPath: () => rawPath,
-    play: descriptor => { tolerance = descriptor.tolerance._value; },
-    get: () => rawPath, px: value => ({ _unit: "pixelsUnit", _value: value }), SELECTION: {},
+    playMany: ([make]) => { tolerance = make.tolerance._value; return [{}, rawPath]; },
+    px: value => ({ _unit: "pixelsUnit", _value: value }), SELECTION: {},
   });
   vm.runInContext(fn[0], box);
   const result = box._alignReadOutline();

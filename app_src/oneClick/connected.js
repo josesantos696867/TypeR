@@ -6,7 +6,7 @@
 // outline; nothing here reads Photoshop. Any doubt returns null and the paste
 // falls back to the clicked chamber alone.
 
-import { area, bodyBounds, box, clipToSide, contains, findCut, flatten, polygonContour, simplify } from "./geometry";
+import { area, bodyBounds, box, clipToSide, contains, findCut, forcedCut, flatten, polygonContour, simplify } from "./geometry";
 import { buildBubblePlan, contoursAt } from "./bubblePlan";
 
 // The 2 px work path tolerance allows a slightly offset equivalent cut
@@ -260,6 +260,43 @@ export const deriveTriplePlans = (input, plan, subpaths, options = {}) => {
   } catch (uncertain) {
     return null;
   }
+};
+
+// A broad bridge between several bubbles can escape the normal neck finder.
+// Only narrow down a single clicked chamber when the cuts preserve the outline
+// and leave the click near the body of the resulting chamber.
+export const recoverClickedChamber = (plan) => {
+  const { click, selection } = plan;
+  if (plan.source !== "wand" || plan.connected || plan.open || !click || !plan.outline || !contains(plan.outline, click)) return null;
+  const span = Math.min(selection.width, selection.height);
+  const distance = (bounds) => Math.hypot(bounds.xMid - click.x, bounds.yMid - click.y);
+  if (!(span > 0) || distance(selection) <= span * 0.12) return null;
+  let polygon = plan.outline;
+  let cleanupPolygon = plan.cleanupPolygon;
+  let recovered = null;
+  const minimumArea = area(polygon) * 0.03;
+  for (let depth = 0; depth < 3; depth++) {
+    const cut = forcedCut([polygonContour(polygon)], click, box(polygon));
+    if (!cut?.neck || cut.score < 0.9) break;
+    const [a, b] = cut.neck;
+    const sign = sideOf(cut.neck, click) > 0 ? 1 : -1;
+    const clicked = clipToSide(polygon, a, b, sign);
+    const other = clipToSide(polygon, a, b, -sign);
+    const total = area(polygon);
+    if (!contains(clicked, click) || contains(other, click) || area(clicked) < minimumArea ||
+        area(other) < minimumArea || Math.abs(area(clicked) + area(other) - total) > total * 0.015) break;
+    polygon = clicked;
+    if (cleanupPolygon) cleanupPolygon = clipToSide(cleanupPolygon, a, b, sign);
+    const bounds = bodyBounds(polygon, box(polygon));
+    if (distance(bounds) <= Math.min(span * 0.2, Math.min(bounds.width, bounds.height) * 0.25)) {
+      recovered = {
+        ...plan, cleanPolygon: simplify(polygon, 0.3),
+        cleanupPolygon: cleanupPolygon?.length >= 3 ? cleanupPolygon : null,
+        selection: { ...bounds, xMid: click.x, yMid: click.y, bubbleKind: plan.kind },
+      };
+    }
+  }
+  return recovered;
 };
 
 // Chambers for up to `lines` script lines, in line order: [plan] when the

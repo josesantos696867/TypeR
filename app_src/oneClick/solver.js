@@ -1111,12 +1111,30 @@ function solve(batch) {
   }
   return { id: batch.id, plans: plans, searchMs: Date.now() - began };
 }
+function _jointInkBox(lines, size, axis) {
+  var top = Infinity,
+    bottom = -Infinity,
+    left = Infinity,
+    right = -Infinity;
+  for (var i = 0; i < lines.length; i++) {
+    var m = lines[i].edge.metric;
+    top = Math.min(top, lines[i].baseline + m.top * size);
+    bottom = Math.max(bottom, lines[i].baseline + m.bottom * size);
+    left = Math.min(left, axis + m.left * size);
+    right = Math.max(right, axis + m.right * size);
+  }
+  return { left: left, top: top, right: right, bottom: bottom };
+}
+
 export const solverInternals = {
+  inkBox: _jointInkBox,
   search: _jointSearch,
   rank: _jointRank,
   rescore: _jointRescore276,
   fitsExactBand: _jointFitsExactBand,
   centerLines: _jointCenterLines,
   band: _jointBand,
+  block: _jointBlock277,
+  clearCaches: () => { _jointProfiles = {}; },
 };
 export { solve };

@@ -164,6 +164,27 @@ const linesInside = (session) => {
   assert.strictEqual(geometry.shapeKind(bentCaption(6)), "narration");
   assert.notStrictEqual(geometry.shapeKind(bentCaption(30)), "narration");
 
+  // Reduced outline from a PSD whose neighbouring balloons share a wide bridge.
+  const joinedOutline = [
+    [739, 60], [739, 309], [626, 409], [654, 359], [584, 366], [546, 330], [522, 356],
+    [450, 365], [385, 341], [305, 405], [229, 411], [199, 386], [149, 421], [75, 406],
+    [27, 280], [40, 119], [74, 55], [166, 47], [196, 15], [639, 13], [730, 24], [757, 58],
+  ];
+  const clickedLobe = { x: 104.5, y: 227.5 };
+  const recovered = connected.recoverClickedChamber({
+    source: "wand", kind: "regular", click: clickedLobe, outline: joinedOutline,
+    selection: geometry.bodyBounds(joinedOutline),
+  });
+  assert.ok(recovered && geometry.contains(recovered.cleanPolygon, clickedLobe));
+  assert.strictEqual(recovered.selection.xMid, clickedLobe.x);
+  assert.strictEqual(recovered.selection.yMid, clickedLobe.y);
+  assert.ok(recovered.selection.width < geometry.box(joinedOutline).width * 0.75);
+  const simpleOutline = geometry.flatten(ellipseNodes(300, 300, 200, 150));
+  assert.strictEqual(connected.recoverClickedChamber({
+    source: "wand", kind: "regular", click: { x: 475, y: 300 }, outline: simpleOutline,
+    selection: geometry.bodyBounds(simpleOutline),
+  }), null, "a click near the edge of an oval does not turn it into a chamber");
+
   // Single oval bubble
   const oval = ellipseNodes(600, 500, 260, 190);
   const ovalInput = { source: "wand", click: { x: 600, y: 500 }, selectionBounds: boundsOf(geometry.flatten(oval)), rawPath: pathOf([oval]), fill: white };
@@ -186,7 +207,21 @@ const linesInside = (session) => {
   assert.strictEqual(single.sessions[0].text.params.layerText.paragraphStyleRange[0].paragraphStyle.alignment, "center");
   linesInside(single.sessions[0]);
 
-  // A small bubble shrinks the text, never below 70%
+  // Text type (issue #221, "the pasted text stays a paragraph"): the style
+  // the line is pasted with decides, else the "point text" setting
+  const typeOf = async (textType, pointText) => (await prepareSmartPaste({
+    trigger: { source: "wand", x: 600, y: 500 },
+    lines: [line("Bonjour", { ...style("regular", 24), ...(textType ? { textType } : {}) })],
+    roleStyles: {},
+    settings: { distribute: true, hyphenation: "off", minScale: 0.7, ...(pointText === undefined ? {} : { pointText }) },
+  }, adapterFor(ovalInput))).sessions[0].pointText;
+  assert.strictEqual(single.sessions[0].pointText, false, "paragraph text by default");
+  assert.strictEqual(await typeOf(null, true), true, "the setting");
+  assert.strictEqual(await typeOf("inherit", true), true, "a style that inherits has the setting");
+  assert.strictEqual(await typeOf("inherit", false), false);
+  assert.strictEqual(await typeOf("point", false), true, "a point text style, whatever the setting");
+  assert.strictEqual(await typeOf("paragraph", true), false, "a paragraph style, whatever the setting");
+
   // A double space typed in the script is a break like any other: the same
   // line count and size as with single spaces
   const doubled = ellipseNodes(600, 500, 95, 110);
@@ -228,6 +263,12 @@ const linesInside = (session) => {
   assert.ok(shrunk.sessions[0].text.size < 24 && shrunk.sessions[0].text.size >= 24 * 0.7 - 1e-6, "shrunk size " + shrunk.sessions[0].text.size);
   assert.strictEqual(shrunk.sessions[0].text.tier, "range");
   linesInside(shrunk.sessions[0]);
+  // The same outline drawn by hand (an Elliptical Marquee or a Lasso): the
+  // style size, whatever the minimum
+  const drawn = await prepareSmartPaste({
+    trigger: { source: "lasso" }, lines: [line("Attends-moi devant la porte du magasin.")], roleStyles: {}, settings: { hyphenation: "off", minScale: 0.7 },
+  }, adapterFor({ ...smallInput, source: "lasso", click: null }));
+  assert.ok(Math.abs(drawn.sessions[0].text.size - 24) < 1e-6, "a hand-drawn selection keeps the style size: " + drawn.sessions[0].text.size);
 
   // Beta is opt-in; preparing a paste must not seed a page before commit.
   const autoRefs = load("app_src/oneClick/autoFontSize.js");
@@ -518,6 +559,11 @@ const linesInside = (session) => {
   assert.strictEqual(bubblePlan.captureSource({ source: "manual", lastSource: "rectangle" }, squarePath), "rectangle");
   assert.strictEqual(bubblePlan.captureSource({ source: "manual" }, squarePath), "rectangle");
   assert.strictEqual(bubblePlan.captureSource({ source: "rectangle" }, squarePath), "rectangle");
+  // A manual Paste in an outline drawn by hand stays a lasso; the wand's own is a bubble
+  const roundPath = pathOf([small]);
+  assert.strictEqual(bubblePlan.captureSource({ source: "manual", lastSource: "lasso" }, roundPath), "lasso");
+  assert.strictEqual(bubblePlan.captureSource({ source: "manual", lastSource: "wand" }, roundPath), "wand");
+  assert.strictEqual(bubblePlan.captureSource({ source: "manual" }, roundPath), "wand");
 
   // Double bubble: two lines, one per chamber, clicked chamber first
   const outline = peanut([400, 500], [640, 500], 160);
@@ -765,6 +811,54 @@ const linesInside = (session) => {
   assert.ok(!breakPointsFor("fr")("l’amitiés").some((at) => at < 4), "never right after an elision");
   assert.ok(breakPointsFor("en")("neighbor's").length > 0);
   assert.deepStrictEqual(breakPointsFor("en")("cafétérias"), [], "not English letters");
+
+  // Every language TypeR has patterns for: chosen, or found in the script
+  assert.deepStrictEqual(HYPHENATION_LANGUAGES, ["de", "en", "es", "fr", "it", "pl", "pt", "ru", "tr", "uk"]);
+  assert.deepStrictEqual(SMART_PASTE_HYPHENATION_MODES, ["auto", "de", "en", "es", "fr", "it", "pl", "pt", "ru", "tr", "uk", "off"]);
+  for (const language of HYPHENATION_LANGUAGES) assert.strictEqual(resolveHyphenationLanguage(language, "fr_FR", "Il y a quelqu’un."), language, `${language} chosen stays`);
+  assert.strictEqual(resolveHyphenationLanguage("off", "tr_TR", "Merhaba"), "off");
+  assert.strictEqual(resolveHyphenationLanguage("auto", "en_US", "Ben bu değil, sen ne için buradasın? Çok güzel."), "tr", "a Turkish script");
+  assert.strictEqual(resolveHyphenationLanguage("auto", "en_US", "Ich weiß nicht, was du hier machst. Danke."), "de", "a German script");
+  assert.strictEqual(resolveHyphenationLanguage("auto", "en_US", "Что это такое? Я не знаю."), "ru", "a Russian script");
+  assert.strictEqual(resolveHyphenationLanguage("auto", "en_US", "Nie wiem, dlaczego on tutaj jest. Dziękuję bardzo!"), "pl", "a Polish script");
+  assert.strictEqual(resolveHyphenationLanguage("auto", "en_US", "Що це таке? Я не знаю, її немає."), "uk", "a Ukrainian script");
+  assert.strictEqual(resolveHyphenationLanguage("auto", "tr_TR", "OK"), "tr", "the interface settles a short script");
+  assert.strictEqual(resolveHyphenationLanguage("auto", "vi_VN", "OK"), "en", "an interface without patterns: English");
+  // Their patterns arrive with the first paste that needs them: none until then, without an error
+  assert.strictEqual(needsHyphenationPatterns("tr"), true);
+  assert.strictEqual(needsHyphenationPatterns("fr"), false, "French has its syllables");
+  assert.strictEqual(needsHyphenationPatterns("en"), false, "English is loaded");
+  assert.strictEqual(needsHyphenationPatterns("off"), false);
+  assert.deepStrictEqual(breakPointsFor("tr")("araştırmacılarımızdan"), [], "no patterns yet");
+  registerHyphenationPatterns(load("app_src/textShapeRPatterns.js").default);
+  assert.strictEqual(needsHyphenationPatterns("tr"), false);
+  assert.deepStrictEqual(breakPointsFor("tr")("araştırmacılarımızdan"), [4, 7, 9, 11, 13, 15, 18], "araş-tır-ma-cı-la-rı-mız-dan");
+  assert.deepStrictEqual(breakPointsFor("tr")("ARAŞTIRMACILARIMIZDAN"), [4, 7, 9, 11, 13, 15, 18], "Turkish capitals: I is ı");
+  assert.deepStrictEqual(breakPointsFor("tr")("İSTANBULLULAŞTIRAMADIKLARIMIZDAN").slice(0, 3), [5, 8, 10], "İSTAN-BUL-LU");
+  assert.deepStrictEqual(breakPointsFor("de")("Donaudampfschifffahrt"), [5, 10, 16]);
+  assert.deepStrictEqual(breakPointsFor("ru")("достопримечательность"), [5, 8, 10, 12, 16]);
+  assert.deepStrictEqual(breakPointsFor("uk")("відповідальність"), [3, 5, 8, 11]);
+  assert.deepStrictEqual(breakPointsFor("pl")("niebezpieczeństwo"), [3, 6, 9, 13], "nie-bez-pie-czeń-stwo");
+  assert.ok(breakPointsFor("es")("desafortunadamente").length > 0);
+  assert.ok(breakPointsFor("it")("sfortunatamente").length > 0);
+  assert.ok(breakPointsFor("pt")("infelizmente").length > 0);
+  assert.deepStrictEqual(breakPointsFor("tr")("kitap"), [], "a short word stays whole");
+  assert.strictEqual(breakPointsFor("ja"), null, "no patterns, no hyphenation");
+  // A Cyrillic word is a candidate for the hyphen too
+  {
+    const { textVariants } = load("app_src/oneClick/textGraph.js").textGraphInternals;
+    const variants = textVariants("Это достопримечательность", [], { allowHyphen: true, breakPoints: breakPointsFor("ru") }, 2);
+    assert.ok(variants.some((variant) => variant.text === "Это достоприме-чательность"), JSON.stringify(variants.map((variant) => variant.text)));
+  }
+  // In German every noun has a capital: none is taken for a name, acronyms stay whole
+  {
+    const { protectedCharacters } = load("app_src/oneClick/textGraph.js").textGraphInternals;
+    const source = "Die Donaudampfschifffahrt der USA";
+    const styles = Array.from(source, () => ({}));
+    const locked = (data) => source.split("").map((ch, i) => (data && protectedCharacters(source, styles, data)[i] ? ch : "")).join("");
+    assert.strictEqual(locked({ hyphenationLanguage: "en" }), "DonaudampfschifffahrtUSA", "elsewhere a capitalized word is a name");
+    assert.strictEqual(locked({ hyphenationLanguage: "de" }), "USA");
+  }
 
   // Measurement metrics
   assert.deepStrictEqual(metricFromBounds({ left: 568, right: 632, top: 818, bottom: 858 }, { width: 1200, height: 1700 }), { left: -0.515625, right: 0.515625, top: -0.515625, bottom: 0.140625 });
