@@ -7,6 +7,7 @@
 // The payload is TypeR's own: { text, style: { textProps, stroke },
 // richTextRuns: [{ text, bold, italic, textStyle }], direction }.
 
+import { lineParams } from "./measureSpec";
 
 const clone = (value) => JSON.parse(JSON.stringify(value));
 
@@ -40,18 +41,11 @@ export const stableKey = (value) => {
   return "{" + keys.map((key) => JSON.stringify(key) + ":" + stableKey(value[key])).join(",") + "}";
 };
 
-const setDirection = (params, direction, length) => {
+const setDirection = (paragraph, direction) => {
   if (!direction) return;
-  const ranges = params.layerText.paragraphStyleRange || [];
-  for (let i = 0; i < ranges.length; i++) {
-    const style = ranges[i].paragraphStyle || {};
-    style.directionType = direction === "rtl" ? "dirRightToLeft" : "dirLeftToRight";
-    // Right-to-left needs the World-Ready composer; left-to-right keeps the style's
-    if (direction === "rtl") style.textComposerEngine = "textOptycaComposer";
-    ranges[i].paragraphStyle = style;
-    ranges[i].from = typeof ranges[i].from === "number" ? ranges[i].from : 0;
-    ranges[i].to = length;
-  }
+  paragraph.directionType = direction === "rtl" ? "dirRightToLeft" : "dirLeftToRight";
+  // Right-to-left needs the World-Ready composer; left-to-right keeps the style's
+  if (direction === "rtl") paragraph.textComposerEngine = "textOptycaComposer";
 };
 
 // Default rich-run styling when no font list is available: synthetic faces
@@ -461,9 +455,50 @@ export const probesForGraph = (graph) => {
   return { probes, spaces };
 };
 
+const inkMidpoint = (reply) => reply?.bounds ? (reply.bounds.left + reply.bounds.right) / 2 : NaN;
+
+const centreWrappedParagraphs = async (paragraphs, params, graph, size, measure) => {
+  const paragraph = params.layerText.paragraphStyleRange[0].paragraphStyle;
+  const wrapped = paragraphs.filter(({ withSeparator }) => withSeparator);
+  const request = (edge) => ({ kind: "line", params: lineParams(edge, params, graph.baseSize, graph.dpi, size) });
+  // Photoshop includes the separator in the centered advance. Measure it in
+  // the finished style and size, where the tab stops may differ from the solver's.
+  const requests = [];
+  for (const { edge, withSeparator } of wrapped) requests.push(request(edge), request(withSeparator));
+  const replies = (await measure(requests)) || [];
+  const unitScale = 72 / graph.dpi;
+  const tabTrials = [];
+  wrapped.forEach((row, i) => {
+    const target = inkMidpoint(replies[2 * i]);
+    const saved = inkMidpoint(replies[2 * i + 1]);
+    if (!isFinite(target) || !isFinite(saved)) return;
+    // Positive first-line indent moves toward the paragraph's end in both directions.
+    row.firstLineIndent = Math.abs(target - saved) * unitScale;
+    if (row.firstLineIndent && row.withSeparator.text.includes("\t")) {
+      const trial = request(row.withSeparator);
+      trial.params.layerText.paragraphStyleRange[0].paragraphStyle.firstLineIndent = row.firstLineIndent;
+      tabTrials.push({ row, trial, target, saved });
+    }
+  });
+  if (tabTrials.length) {
+    const results = (await measure(tabTrials.map(({ trial }) => trial))) || [];
+    tabTrials.forEach(({ row, target, saved }, i) => {
+      const moved = inkMidpoint(results[i]);
+      if (!isFinite(moved)) return;
+      const direction = Math.sign(target - saved);
+      // Between tab stops an indent also changes the tab's advance, adding
+      // half the indent to the shift of the centered line.
+      row.firstLineIndent = Math.max(0, row.firstLineIndent + direction * (target - moved) * unitScale / 1.5);
+    });
+  }
+  return paragraphs.map(({ from, to, firstLineIndent }) => ({
+    from, to, paragraphStyle: firstLineIndent ? { ...paragraph, firstLineIndent } : paragraph,
+  }));
+};
+
 // The chosen lines as Photoshop text parameters: point text, centred on the
 // axis, first baseline at the chosen height. page = { width, height, resolution }
-export const composeText = (graph, choice, page, box = null) => {
+export const composeText = async (graph, choice, page, box, measure) => {
   if (!choice) throw new Error("No layout choice");
   const variant = graph.variants[choice.variant];
   if (!variant) throw new Error("Invalid layout variant");
@@ -472,6 +507,7 @@ export const composeText = (graph, choice, page, box = null) => {
   const scale = (choice.size * 72) / graph.dpi / graph.baseSize;
   let text = "";
   const map = [];
+  const paragraphs = [];
   if (box) {
     text = graph.source;
     for (let i = 0; i < text.length; i++) map.push(i);
@@ -479,27 +515,33 @@ export const composeText = (graph, choice, page, box = null) => {
   for (let i = 0; !box && i < choice.lines.length; i++) {
     const edge = variant.edges[choice.lines[i].edge];
     if (!edge) throw new Error("Invalid text edge");
-    if (i) {
-      const previous = variant.edges[choice.lines[i - 1].edge];
-      // lineEdges deliberately removes the whitespace at an automatic wrap
-      // point so that it does not affect the measured line. Keep that source
-      // whitespace in the layer, immediately before the hard break, so
-      // deleting the break in Photoshop still leaves words separated. An
-      // authored break contains a CR in this gap and must remain untouched.
-      const gap = graph.source.slice(previous.end, edge.start);
-      if (/^[ \t]+$/.test(gap)) {
-        text += gap;
-        for (let j = previous.end; j < edge.start; j++) map.push(j);
-      }
-      text += "\r";
-      map.push(-1);
-    }
+    const from = text.length;
     text += edge.text;
     for (let j = 0; j < edge.indices.length; j++) {
       let index = edge.indices[j];
       if (variant.insertion && edge.start + j === variant.insertion.at) index = -2;
       map.push(index);
     }
+    let withSeparator = null;
+    if (i + 1 < choice.lines.length) {
+      const next = variant.edges[choice.lines[i + 1].edge];
+      // Save the original separator so the words stay apart when the break is removed.
+      const gap = variant.text.slice(edge.end, next.start);
+      if (/^[ \t]+$/.test(gap)) {
+        const indices = edge.indices.slice();
+        for (let j = edge.end; j < next.start; j++) {
+          const at = variant.map ? variant.map[j] : j;
+          map.push(at);
+          indices.push(at);
+        }
+        text += gap;
+        withSeparator = lineSpec({ text: edge.text + gap, indices }, graph.styles,
+          graph.baseSize, graph.dpi, graph.paragraph, lt.kerningRange);
+      }
+      text += "\r";
+      map.push(-1);
+    }
+    paragraphs.push({ from, to: text.length, edge, withSeparator });
   }
   const ranges = [];
   const scaled = {};
@@ -545,10 +587,14 @@ export const composeText = (graph, choice, page, box = null) => {
   p.startIndent = 0;
   p.endIndent = 0;
   p.firstLineIndent = 0;
+  setDirection(p, graph.data.direction);
   lt.textKey = text;
   lt.textStyleRange = ranges;
   lt.kerningRange = kerning;
   lt.paragraphStyleRange = [{ from: 0, to: text.length, paragraphStyle: p }];
+  if (paragraphs.some(({ withSeparator }) => withSeparator)) {
+    lt.paragraphStyleRange = await centreWrappedParagraphs(paragraphs, params, graph, choice.size, measure);
+  }
   lt.textShape = box ? [{
     textType: "box", orientation: "horizontal",
     // Start tall; the host fits the frame to its rendered contents and centres it.
@@ -558,7 +604,6 @@ export const composeText = (graph, choice, page, box = null) => {
     horizontal: ((box ? box.left : choice.axis) / page.width) * 100,
     vertical: ((box ? box.top : choice.lines[0].baseline) / page.height) * 100,
   };
-  setDirection(params, graph.data.direction, text.length);
   return { params, renderedText: text, sourceMap: map };
 };
 

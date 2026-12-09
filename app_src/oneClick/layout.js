@@ -487,7 +487,7 @@ export const planText = async (plan, payload, context) => {
       choice.lines.forEach(line => { line.baseline += dy; });
     }
   }
-  const composed = composeText(graph, choice, page, payload.autoWrap ? plan.selection : null);
+  const composed = await composeText(graph, choice, page, payload.autoWrap ? plan.selection : null, context.measure);
   return {
     params: composed.params,
     renderedText: composed.renderedText,

@@ -74,16 +74,22 @@ const boundsOf = (poly) => {
   return { left: Math.floor(b.left), top: Math.floor(b.top), right: Math.ceil(b.right), bottom: Math.ceil(b.bottom) };
 };
 
-// Simulated native measurement: letters 0.55 em, spaces 0.3 em
+// Simulated native measurement: trailing spaces affect the advance, but have no ink.
 const CHAR = (ch) => (ch === " " ? 0.3 : /[.,;:!'’]/.test(ch) ? 0.25 : /[A-Z]/.test(ch) ? 0.68 : 0.55);
+const advance = (text) => [...text].reduce((sum, ch) => sum + CHAR(ch), 0);
+const separatorAdvance = (row, size) => [...row.slice(row.trimEnd().length)].reduce((sum, ch) => sum + (ch === "\t" ? 13 : CHAR(ch) * size), 0);
+const indentFactor = (row) => row.includes("\t") ? 1.5 : 1;
 const makeMeasure = (page) => async (requests) => requests.map((request) => {
   const lt = request.params.layerText;
   const sizePt = lt.textStyleRange[0].textStyle.size;
   const sizePx = (sizePt * page.resolution) / 72;
   const rows = lt.textKey.split("\r").filter((row, index, all) => index < all.length - 1);
   const rowMetric = (row, index) => {
-    const w = row.split("").reduce((sum, ch) => sum + CHAR(ch), 0) * sizePx;
-    const cx = page.width / 2;
+    const w = advance(row.trimEnd()) * sizePx;
+    const trailing = separatorAdvance(row, sizePx);
+    const { directionType, firstLineIndent = 0 } = lt.paragraphStyleRange[0].paragraphStyle;
+    const direction = directionType === "dirRightToLeft" ? -1 : 1;
+    const cx = page.width / 2 + direction * (firstLineIndent * indentFactor(row) - trailing / 2);
     const cy = page.height / 2 + index * 256;
     return { left: cx - w / 2, right: cx + w / 2, top: cy - 0.72 * sizePx, bottom: cy + 0.06 * sizePx };
   };
@@ -194,14 +200,24 @@ const linesInside = (session) => {
   // Automatic breaks retain the source separator in the editable layer. The
   // separator is outside the measured edge, so removing a CR in Photoshop
   // joins words with the original space instead of gluing them together.
-  const editableSource = "Je ne pensais vraiment pas te revoir ici.";
-  const editable = await prepareSmartPaste({
-    trigger: { source: "wand" }, lines: [line(editableSource)], roleStyles: {}, settings: { hyphenation: "off", minScale: 0.7 },
-  }, adapterFor(doubledInput));
-  const editableText = editable.sessions[0].text.params.layerText.textKey;
-  assert.ok(editableText.includes("\r"), "the editability fixture wraps over multiple lines");
-  assert.strictEqual(editableText.replace(/\r/g, ""), editableSource, "automatic breaks keep source spaces");
-  assert.ok(editableText.split("\r").slice(0, -1).every((row) => row.endsWith(" ")), "wrapped lines carry a separator before the break");
+  for (const separator of [" ", "\t"]) {
+    const editableSource = "Je ne pensais vraiment pas te revoir ici.".replace(/ /g, separator);
+    const editable = await prepareSmartPaste({
+      trigger: { source: "wand" }, lines: [line(editableSource)], roleStyles: {}, settings: { hyphenation: "off", minScale: 0.7 },
+    }, adapterFor(doubledInput));
+    const { params, size } = editable.sessions[0].text;
+    const { textKey, paragraphStyleRange } = params.layerText;
+    assert.ok(textKey.includes("\r"), "the editability fixture wraps over multiple lines");
+    assert.strictEqual(textKey.replace(/\r/g, ""), editableSource, "automatic breaks keep source separators");
+    assert.ok(textKey.split("\r").slice(0, -1).every((row) => row.endsWith(separator)), "wrapped lines carry a separator before the break");
+    let paragraphStart = 0;
+    for (const row of textKey.split("\r")) {
+      const paragraph = paragraphStyleRange.find((range) => range.from <= paragraphStart && range.to > paragraphStart);
+      const shift = separatorAdvance(row, size) / 2;
+      assert.ok(Math.abs(paragraph.paragraphStyle.firstLineIndent * indentFactor(row) - shift) < 0.001, "the saved separator does not shift a wrapped line's ink");
+      paragraphStart += row.length + 1;
+    }
+  }
 
   // A small bubble shrinks the text, never below 70%
   const small = ellipseNodes(300, 300, 95, 70);

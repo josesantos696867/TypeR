@@ -46,11 +46,11 @@ export const atlasCompatible = (edge, baseSize, dpi) => {
   return true;
 };
 
-// Point text parameters for one line at 64 px (the base size scaled)
-export const lineParams = (edge, textProps, baseSize, dpi) => {
+// Point text parameters for one line, at 64 px for the solver's measurements.
+export const lineParams = (edge, textProps, baseSize, dpi, size = MEASURE_SIZE) => {
   const params = clone(textProps);
   const lt = params.layerText;
-  const scale = (MEASURE_SIZE * 72) / dpi / baseSize;
+  const scale = (size * 72) / dpi / baseSize;
   const ranges = edge.spec.ranges.map((item) => {
     const range = clone(item);
     range.textStyle = scaleStyle(range.textStyle, scale);
