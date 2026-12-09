@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 3.0.5.7
+
+- Keep the first Smart Paste placement centered while preserving spaces and tabs at automatic line breaks. Recover the clicked chamber when the selection spans several connected balloons.
+- Add Chinese and Japanese Smart Paste layout, vertical text columns, per-style point or paragraph text, and fixed style sizes for hand-drawn selections.
+- Add script search with Ctrl+F or Cmd+F, tab closing actions, separate TypeR Studio panel parts, and eight interface languages.
+- Improve Photoshop measurement, history and panel performance. Fix formatted paste and undo, storage on CEP, and multi-bubble paste from ellipse and lasso selections.
+
 ## 3.0.5.6
 
 - Preserve spaces at automatic Smart Paste line breaks so text remains editable after removing a break in Photoshop.
