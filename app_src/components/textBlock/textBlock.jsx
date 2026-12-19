@@ -183,7 +183,7 @@ LineItem.propTypes = {
 // Memoized visible rows container so find-bar, focus, or selection updates that
 // do not touch any visible row skip rebuilding and diffing the row list.
 const ScriptLines = React.memo(function ScriptLines({
-  linesRef, linesWithNums, virtualWindow, direction, currentLineIndex,
+  linesRef, lines, images, pageImageLookup, virtualWindow, direction, currentLineIndex,
   dispatch, renderHighlightedText, rowLayout, findRanges, findActiveLine, findActiveOrder,
 }) {
   const start = virtualWindow.start;
@@ -191,8 +191,9 @@ const ScriptLines = React.memo(function ScriptLines({
   const items = new Array(Math.max(0, end - start));
   const heights = rowLayout && rowLayout.heights;
   for (let i = start, out = 0; i < end; i++, out++) {
-    const entry = linesWithNums[i];
-    const line = entry.line;
+    const line = lines[i];
+    const page = line.isPage !== undefined ? line.isPage : parsePageMarker(line.rawText);
+    const image = line.ignore && page ? getImageForPage(images, page, pageImageLookup) : null;
     const rawIndex = line.rawIndex;
     items[out] = (
       <LineItem
@@ -202,7 +203,7 @@ const ScriptLines = React.memo(function ScriptLines({
         isCurrent={currentLineIndex === rawIndex}
         dispatch={dispatch}
         renderHighlightedText={renderHighlightedText}
-        lineNum={entry.lineNum}
+        lineNum={line.ignore ? (image ? image.name : " ") : line.index}
         height={heights && heights[rawIndex]}
         findRanges={findRanges ? findRanges[rawIndex] || null : null}
         findActive={findActiveLine === rawIndex ? findActiveOrder : -1}
@@ -219,7 +220,9 @@ const ScriptLines = React.memo(function ScriptLines({
 });
 ScriptLines.propTypes = {
   linesRef: PropTypes.object.isRequired,
-  linesWithNums: PropTypes.array.isRequired,
+  lines: PropTypes.array.isRequired,
+  images: PropTypes.array.isRequired,
+  pageImageLookup: PropTypes.object.isRequired,
   virtualWindow: PropTypes.object.isRequired,
   direction: PropTypes.string.isRequired,
   currentLineIndex: PropTypes.number.isRequired,
@@ -435,26 +438,7 @@ const TextBlock = React.memo(function TextBlock() {
     return () => { active = false; };
   }, [context.state.currentLineIndex, context.state.autoClosePSD, context.state.images, context.state.lines, pageImageLookup]);
 
-  // Precompute line numbers (handles the cumulative page counter)
-  const linesWithNums = React.useMemo(() => {
-    return context.state.lines.map((line) => {
-      let lineNum;
-      if (line.ignore) {
-        const page = line.isPage !== undefined ? line.isPage : parsePageMarker(line.rawText);
-        const currentImage = page
-          ? getImageForPage(context.state.images, page, pageImageLookup)
-          : null;
-        if (currentImage) {
-          lineNum = currentImage.name;
-        } else {
-          lineNum = " ";
-        }
-      } else {
-        lineNum = line.index;
-      }
-      return { line, lineNum };
-    });
-  }, [context.state.lines, context.state.images, pageImageLookup]);
+  const lines = context.state.lines;
 
   // Panel resizes rewrap the text without any state change, and the scrollbar
   // appearing narrows it too: follow the mirror's metrics, including zoom. Deferred
@@ -519,7 +503,7 @@ const TextBlock = React.memo(function TextBlock() {
 
   React.useEffect(() => {
     const scrollContainer = linesRef.current?.parentElement;
-    if (!scrollContainer || linesWithNums.length < 200) return undefined;
+    if (!scrollContainer || lines.length < 200) return undefined;
     const updateViewport = () => {
       scrollFrameRef.current = null;
       setViewport((current) => {
@@ -543,14 +527,14 @@ const TextBlock = React.memo(function TextBlock() {
       if (scrollFrameRef.current) cancelAnimationFrame(scrollFrameRef.current);
       scrollFrameRef.current = null;
     };
-  }, [linesWithNums.length]);
+  }, [lines.length]);
 
   const virtualWindow = React.useMemo(() => {
     // Right after an edit the layout may still describe the previous line
     // count: the measuring effect corrects it before anything is painted.
-    const count = rowLayout ? Math.min(linesWithNums.length, rowLayout.heights.length) : 0;
-    if (!count || linesWithNums.length < 200) {
-      return { start: 0, end: linesWithNums.length, top: 0, bottom: 0 };
+    const count = rowLayout ? Math.min(lines.length, rowLayout.heights.length) : 0;
+    if (!count || lines.length < 200) {
+      return { start: 0, end: lines.length, top: 0, bottom: 0 };
     }
     const overscan = 450;
     const minY = Math.max(0, viewport.top - overscan);
@@ -577,7 +561,7 @@ const TextBlock = React.memo(function TextBlock() {
       top: rowLayout.offsets[start],
       bottom: Math.max(0, rowLayout.total - rowLayout.offsets[end]),
     };
-  }, [linesWithNums.length, rowLayout, viewport]);
+  }, [lines.length, rowLayout, viewport]);
   React.useLayoutEffect(() => {
     if (linesRef.current) linesRef.current.__typerRowLayout = rowLayout;
   }, [rowLayout]);
@@ -702,7 +686,7 @@ const TextBlock = React.memo(function TextBlock() {
 
   React.useEffect(() => onScriptFindRequest(openFind), [openFind]);
 
-  // Ctrl+F (Cmd+F on macOS) in the script: its field, the find bar, the
+  // Find in the script: its field, the find bar, the
   // script's tabs, or nothing focused after a click there (a line's buttons).
   // Elsewhere the key is left alone: TypeR Studio's Ctrl+F looks for a tool.
   // Listened to in the document the script is shown in (panelParts.js).
@@ -765,7 +749,7 @@ const TextBlock = React.memo(function TextBlock() {
   );
 
   const handleTextChange = React.useCallback(
-    (e) => context.dispatch({ type: "setText", text: e.target.value }),
+    (e) => context.dispatch({ type: "setText", text: e.target.value, caret: e.target.selectionStart }),
     [context.dispatch]
   );
 
@@ -950,7 +934,9 @@ const TextBlock = React.memo(function TextBlock() {
       <div className="middle-block text-block">
         <ScriptLines
           linesRef={linesRef}
-          linesWithNums={linesWithNums}
+          lines={lines}
+          images={context.state.images}
+          pageImageLookup={pageImageLookup}
           virtualWindow={virtualWindow}
           direction={direction}
           currentLineIndex={context.state.currentLineIndex}

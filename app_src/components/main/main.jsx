@@ -17,6 +17,20 @@ const minBottomHeight = 70;
 const minPreviewHeight = 80;
 const maxPreviewHeight = 300;
 
+// Pointer positions are viewport coordinates, the flex items use layout pixels.
+const dragDistance = (app, delta) => delta * (app.clientHeight / window.innerHeight || 1);
+
+// The performance tip occupies a full flex row. Legacy CEP emulates the
+// row gap with a bottom margin on each item.
+const performanceTipHeight = (top) => {
+  const tip = top.querySelector(".preview-top_textshaper-performance-tip");
+  if (!tip) return 0;
+  const row = window.getComputedStyle(tip.parentElement);
+  const margin = parseFloat(window.getComputedStyle(tip).marginBottom) || 0;
+  const gap = tip.offsetTop ? parseFloat(row.rowGap) || 0 : parseFloat(row.marginBottom) || 0;
+  return tip.offsetHeight + margin + gap;
+};
+
 // Clamp the requested (or stored) text block height to the window. The stored
 // height must be clamped too, otherwise a height saved in a taller window can
 // push the middle block to zero after a restart.
@@ -28,7 +42,10 @@ export const resolveBottomHeight = (requested, stored, maxBottomHeight) => {
 };
 
 const ResizeableCont = React.memo(function ResizeableCont() {
-  const context = useContext((state) => ({ uiLayout: state.uiLayout }));
+  const context = useContext((state) => ({
+    uiLayout: state.uiLayout,
+    textShapeRPerformanceTipVisible: state.textShapeRPerformanceTipVisible,
+  }));
   const uiLayout = context.state.uiLayout;
   const { order, visible, sizes } = uiLayout;
   const appBlock = React.useRef();
@@ -62,7 +79,7 @@ const ResizeableCont = React.memo(function ResizeableCont() {
   const startTopResize = (e) => {
     if (!topBlock.current || document.documentElement.clientHeight <= 450) return;
     e.preventDefault();
-    topResizeStartHRef.current = topBlock.current.offsetHeight;
+    topResizeStartHRef.current = topBlock.current.offsetHeight - performanceTipHeight(topBlock.current);
     topResizeStartYRef.current = e.pageY;
     topDraggingRef.current = true;
     appBlock.current?.classList.add("is-resizing");
@@ -100,6 +117,12 @@ const ResizeableCont = React.memo(function ResizeableCont() {
     }
   };
 
+  const applyTopHeight = () => {
+    // Keep the entire saved preview available below the temporary tip.
+    const top = topBlock.current;
+    top.style.minHeight = (topHeightRef.current + performanceTipHeight(top)) + "px";
+  };
+
   const setTopSize = (height) => {
     if (!topBlock.current || !previewSized) return;
     const requestedHeight = height ?? sizes.previewHeight;
@@ -109,21 +132,21 @@ const ResizeableCont = React.memo(function ResizeableCont() {
     const availableHeight = appHeightRef.current - bottomHeight - minMiddleHeight;
     const upperBound = Math.max(minPreviewHeight, Math.min(maxPreviewHeight, availableHeight));
     topHeightRef.current = Math.min(upperBound, Math.max(minPreviewHeight, requestedHeight));
-    topBlock.current.style.height = topHeightRef.current + "px";
+    applyTopHeight();
     resizeTextArea(!!height);
   };
 
   const moveTopResize = (e) => {
     if (!topDraggingRef.current) return;
     e.preventDefault();
-    const dy = e.pageY - topResizeStartYRef.current;
+    const dy = dragDistance(appBlock.current, e.pageY - topResizeStartYRef.current);
     setTopSize(topResizeStartHRef.current + dy);
   };
 
   const moveBottomResize = (e) => {
     if (draggingRef.current) {
       e.preventDefault();
-      const dy = e.pageY - resizeStartYRef.current;
+      const dy = dragDistance(appBlock.current, e.pageY - resizeStartYRef.current);
       const newHeight = resizeStartHRef.current + (stylesBelowText ? -dy : dy);
       setBottomSize(newHeight);
     }
@@ -136,30 +159,49 @@ const ResizeableCont = React.memo(function ResizeableCont() {
       bottomBlock.current.style.height = "";
       return;
     }
-    const maxBottomHeight = appHeightRef.current - (appHeightRef.current > 450 ? topHeight : 0) - minMiddleHeight;
+    const previewHeight = topBlock.current?.offsetHeight || 0;
+    const maxBottomHeight = Math.max(0, appHeightRef.current - previewHeight - minMiddleHeight);
     bottomHeightRef.current = resolveBottomHeight(height, readStorage("bottomHeight"), maxBottomHeight);
     bottomBlock.current.style.height = bottomHeightRef.current + "px";
     resizeTextArea(!!height);
   };
 
   const setAppSize = () => {
-    appHeightRef.current = document.documentElement.clientHeight;
-    appBlock.current.style.height = appHeightRef.current + "px";
+    // The fixed panel already fits the viewport at any root zoom. Reading
+    // its own height avoids applying that zoom twice on older CEP engines.
+    const app = appBlock.current;
+    // The native UXP fallback has no fixed positioning.
+    if (window.__typerInPanel) app.style.height = document.documentElement.clientHeight + "px";
+    appHeightRef.current = app.clientHeight || document.documentElement.clientHeight;
     setTopSize();
     setBottomSize();
   };
 
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     window.addEventListener("resize", setAppSize);
     setAppSize();
 
+    // Tips can appear or close without a window resize.
+    let observer;
+    if (topBlock.current && typeof ResizeObserver === "function") {
+      const actions = previewSized && topBlock.current.querySelector(".preview-top");
+      observer = new ResizeObserver((entries) => {
+        if (draggingRef.current || topDraggingRef.current) return;
+        if (actions && entries.some(entry => entry.target === actions)) applyTopHeight();
+        setBottomSize();
+      });
+      observer.observe(topBlock.current);
+      if (actions) observer.observe(actions);
+    }
     return () => {
+      if (observer) observer.disconnect();
       window.removeEventListener("resize", setAppSize);
     };
-  }, [previewSized, textShown, stylesShown, sizes.previewHeight]);
+  }, [previewMounted, previewSized, textShown, stylesShown, sizes.previewHeight,
+    context.state.textShapeRPerformanceTipVisible, hosts.actions]);
 
-  // Global interface scale (zoom keeps layout math in CSS pixels)
-  React.useEffect(() => {
+  // Recompute block sizes after the root zoom takes effect
+  React.useLayoutEffect(() => {
     const scale = (sizes.uiScale || 100) / 100;
     document.documentElement.style.zoom = scale === 1 ? "" : String(scale);
     window.dispatchEvent(new Event("resize"));
@@ -177,7 +219,7 @@ const ResizeableCont = React.memo(function ResizeableCont() {
         <div
           className="top-block preview-block"
           ref={topBlock}
-          style={previewSized ? { height: topHeight } : previewButtonsOnly ? undefined : { display: "none" }}
+          style={previewSized ? { minHeight: topHeight } : previewButtonsOnly ? undefined : { display: "none" }}
         >
           <PreviewBlock />
         </div>
@@ -207,7 +249,7 @@ const ResizeableCont = React.memo(function ResizeableCont() {
 
   return (
     <div
-      className="app-body"
+      className="app-body app-viewport"
       ref={appBlock}
       onMouseMove={(e) => {
         moveTopResize(e);
@@ -224,7 +266,7 @@ const ResizeableCont = React.memo(function ResizeableCont() {
     >
       <Modal />
       <PasteOnClick />
-      {order.map((id) => blocks[id])}
+      <div className="app-panels">{order.map((id) => blocks[id])}</div>
       {hosts.text && (
         <PanelPart part="text">
           {visible.tabBar !== false && <TabBar />}

@@ -16,7 +16,7 @@
 
 import { buildBubblePlan, isAxisRectangle, subpathsFromDescriptor } from "./bubblePlan";
 import { deriveDoubleSibling, deriveTriplePlans } from "./connected";
-import { clearGeometryCaches, contains, flatten } from "./geometry";
+import { area, clearGeometryCaches, contains, flatten } from "./geometry";
 import { bodyCentre } from "./bodyCentre";
 import { _polygonCentroid, _splitOutlineAtCusps } from "../bubbleGeometry.jsxinc";
 
@@ -120,6 +120,24 @@ const rectOf = (selection) => ({
   yMid: selection.yMid,
 });
 
+// On CEP the selection comes through a work path fitted to within 2 px.
+// Check the whole curve and the enclosed area, never just its bounding box.
+const ovalPath = (paths, bounds) => {
+  if (paths.length !== 1 || !paths[0].closed || paths[0].contour.length > 256) return false;
+  const rx = (bounds.right - bounds.left) / 2;
+  const ry = (bounds.bottom - bounds.top) / 2;
+  const short = Math.min(rx, ry);
+  if (short < 16 || Math.max(rx, ry) > 2 * short) return false;
+  const polygon = flatten(paths[0].contour);
+  if (Math.abs(area(polygon) / (Math.PI * rx * ry) - 1) > 0.025) return false;
+  const tolerance = Math.min(0.04, 2 / short);
+  return polygon.every(([x, y]) => {
+    const dx = (x - bounds.left) / rx - 1;
+    const dy = (y - bounds.top) / ry - 1;
+    return Math.abs(Math.sqrt(dx * dx + dy * dy) - 1) <= tolerance;
+  });
+};
+
 export const planAlignment = (capture, readingOrder, optical = true) => {
   const placements = [];
   if (!capture || !Array.isArray(capture.texts) || !Array.isArray(capture.bubbles)) return placements;
@@ -130,7 +148,7 @@ export const planAlignment = (capture, readingOrder, optical = true) => {
   });
   const placed = {};
   capture.bubbles.forEach((bubble) => {
-    if (!bubble || !bubble.rawPath || !validBox(bubble.selectionBounds) || isAxisRectangle(bubble.rawPath)) return;
+    if (!bubble || !validBox(bubble.selectionBounds) || isAxisRectangle(bubble.rawPath)) return;
     const texts = (bubble.textIds || []).map((id) => byId[id]).filter((text) => text && !placed[text.id]);
     if (!texts.length) return;
     texts.sort((a, b) => (Number(a.index) || 0) - (Number(b.index) || 0));
@@ -148,7 +166,16 @@ export const planAlignment = (capture, readingOrder, optical = true) => {
     let chambers;
     let polygons;
     try {
-      const subpaths = subpathsFromDescriptor(bubble.rawPath, input.resolution);
+      const subpaths = bubble.rawPath ? subpathsFromDescriptor(bubble.rawPath, input.resolution) : [];
+      // A marquee or selection that is a whole oval has one exact centre: no
+      // cusp, chamber or optical correction can improve on it.
+      if (!bubble.probed && (bubble.ellipse === true || ovalPath(subpaths, input.selectionBounds))) {
+        if (texts.length > 1) return;
+        const { left, top, right, bottom } = input.selectionBounds;
+        placed[texts[0].id] = true;
+        placements.push({ id: texts[0].id, rect: rectOf({ left, top, right, bottom, xMid: (left + right) / 2, yMid: (top + bottom) / 2 }) });
+        return;
+      }
       polygons = subpaths.filter((subpath) => subpath.closed).map((subpath) => flatten(subpath.contour));
       chambers = chambersOf(input, subpaths, texts);
     } catch (unreadable) {

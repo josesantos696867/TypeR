@@ -6,6 +6,9 @@ import config from '../../config';
 import {getWhatsNewDock, isTourModal, restoreTourTuning, whatsNewSession} from '../../whatsNewSession';
 import {getGuideStyle} from '../../whatsNewGuide';
 import {fetchBody} from '../../network';
+import {isStudioInstalled} from '../../openInStudio';
+import {studioPromoDelay, waitForStudioPromo} from '../../studioPromoStartup';
+import {prepareStudioExperiment} from '../../studioPromoExperiment';
 import {
     STUDIO_PROMO_OFF_KEY,
     STUDIO_PROMO_RECORD_KEY,
@@ -14,10 +17,6 @@ import {
     parseStudioPromo,
     shouldShowStudioPromo,
 } from '../../studioPromo';
-
-// The TypeR Studio window waits this long once no other window is open, so it
-// never takes the place of one opening at the same moment
-const STUDIO_PROMO_DELAY = 1500;
 
 const modalLoaders = {
     help: () => import(/* webpackChunkName: "modal-help" */ './help'),
@@ -182,11 +181,9 @@ const Modal = React.memo(function Modal() {
         }
     }, []);
 
-    // TypeR Studio window: the TypeR site says once per startup whether it is
-    // on. Not for someone opening TypeR for the first time, who has the
-    // walkthrough to go through, nor inside TypeR Studio itself.
-    const [studioPromo, setStudioPromo] = React.useState(null);
-    const knownUser = React.useRef(context.state.notFirstTime);
+    // Decide once on mount, before the walkthrough updates the user's state.
+    const promoStartup = React.useRef(null);
+    const promoOpened = React.useRef(false);
     React.useEffect(() => {
         if (isInsideStudio()) return undefined;
         let testConfig = null;
@@ -195,36 +192,51 @@ const Modal = React.memo(function Modal() {
         } catch (error) {}
         // Test mode shows it whatever the site and what was answered before
         if (testConfig && testConfig.forceStudioPromo) {
-            setStudioPromo({promo: {id: 1}, test: true});
+            promoStartup.current = {
+                delay: 5000,
+                data: {test: true, variant: testConfig.forceStudioPromo === 'D' ? 'D' : 'B'},
+            };
             return undefined;
         }
-        if (!knownUser.current || readStorage(STUDIO_PROMO_OFF_KEY) === true) return undefined;
+        const whatsNewPending = context.state.whatsNewSeen !== config.whatsNewVersion;
+        const delay = studioPromoDelay(context.state.notFirstTime, whatsNewPending, readStorage(STUDIO_PROMO_OFF_KEY));
+        if (delay === null) return undefined;
         let active = true;
-        fetchBody(STUDIO_PROMO_URL, {}, 'json', 10000).then((data) => {
-            const promo = parseStudioPromo(data);
-            if (!active || !shouldShowStudioPromo({
+        const data = fetchBody(STUDIO_PROMO_URL, {}, 'json', 10000).then(async (response) => {
+            const promo = parseStudioPromo(response);
+            if (!active || promoOpened.current || !promo) return;
+            if (!promo.experiment && !shouldShowStudioPromo({
                 promo,
                 record: readStorage(STUDIO_PROMO_RECORD_KEY),
                 off: readStorage(STUDIO_PROMO_OFF_KEY),
                 now: Date.now(),
             })) return;
-            setStudioPromo({promo});
+            if (await isStudioInstalled() || !active || promoOpened.current) return;
+            if (promo.experiment) {
+                const experiment = prepareStudioExperiment(promo);
+                return experiment && {experiment, variant: experiment.variant};
+            }
+            return {promo};
         }).catch(() => {
             // Offline or no switch on the site: nothing to show
         });
+        promoStartup.current = {delay, data};
         return () => {
             active = false;
+            promoStartup.current = null;
         };
     }, []);
     React.useEffect(() => {
-        if (!studioPromo || modalType || whatsNewSession.active) return undefined;
-        const timer = setTimeout(() => {
-            if (whatsNewSession.active) return;
-            context.dispatch({type: 'setModal', modal: 'studioPromo', data: studioPromo});
-            setStudioPromo(null);
-        }, STUDIO_PROMO_DELAY);
-        return () => clearTimeout(timer);
-    }, [studioPromo, modalType]);
+        // A manual visit from the footer also consumes this startup's slot.
+        if (modalType === 'studioPromo') promoOpened.current = true;
+        if (!promoStartup.current || promoOpened.current || modalType || whatsNewSession.active) return undefined;
+        if (!context.state.notFirstTime) return undefined;
+        return waitForStudioPromo(promoStartup.current, (data) => {
+            if (whatsNewSession.active || context.getState().modalType) return;
+            promoOpened.current = true;
+            context.dispatch({type: 'setModal', modal: 'studioPromo', data});
+        });
+    }, [context.state.notFirstTime, modalType]);
 
     // A window opened from a tour hands back to it on close
     React.useEffect(() => {

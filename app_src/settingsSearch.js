@@ -207,6 +207,15 @@ const SECTIONS = [
     ],
   },
   {
+    tab: "appearance",
+    group: "settingsGroupFontPreviews",
+    entries: [
+      { title: "settingsPickerSize", keywords: "police font taille size" },
+      { title: "settingsStylesSize", keywords: "police font taille size" },
+      { title: "settingsNormalizeFonts", hint: "settingsNormalizeFontsHint", keywords: "normalisation normalize font finder" },
+    ],
+  },
+  {
     tab: "data",
     group: "profilesTitle",
     entries: [

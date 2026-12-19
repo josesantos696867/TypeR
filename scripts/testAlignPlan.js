@@ -99,6 +99,19 @@ const bubble = (textIds) => ({ selectionBounds: boundsOf(outline), rawPath: path
     texts: [{ id: 7, index: 1, box: boxAt(450, 400, 200, 80) }, { id: 8, index: 2, box: boxAt(450, 470, 200, 60) }],
     bubbles: [{ selectionBounds: boundsOf(oval), rawPath: pathOf([oval]), textIds: [7, 8] }],
   }), []);
+  // One text in an oval the user selected: its exact centre, from the verified
+  // mask (UXP) as from the traced path (CEP)
+  const one = { ...page, texts: [{ id: 7, index: 1, box: boxAt(430, 420, 200, 80) }] };
+  const bounds = boundsOf(oval);
+  const fromMask = planAlignment({ ...one, bubbles: [{ selectionBounds: bounds, ellipse: true, textIds: [7] }] });
+  const fromPath = planAlignment({ ...one, bubbles: [{ selectionBounds: bounds, rawPath: pathOf([oval]), textIds: [7] }] });
+  assert.deepStrictEqual(fromMask, fromPath);
+  assert.strictEqual(fromMask[0].rect.xMid, (bounds.left + bounds.right) / 2);
+  assert.strictEqual(fromMask[0].rect.yMid, (bounds.top + bounds.bottom) / 2);
+  // A tail makes it a balloon again: the body is centred, not the bounding box
+  const tailed = oval.concat([[470, 640], [450, 700], [430, 640]]).sort((p, q) => Math.atan2(p[1] - 400, p[0] - 450) - Math.atan2(q[1] - 400, q[0] - 450));
+  const [balloon] = planAlignment({ ...one, bubbles: [{ selectionBounds: boundsOf(tailed), rawPath: pathOf([tailed]), textIds: [7] }] });
+  assert.ok(balloon.rect.yMid < 420, "the tail does not pull the centre down: " + balloon.rect.yMid);
   // A rectangle marquee too
   const rect = [[100, 100], [500, 100], [500, 300], [100, 300]];
   assert.deepStrictEqual(planAlignment({

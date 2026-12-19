@@ -117,3 +117,9 @@ global.window = {
   console.error(error);
   process.exit(1);
 });
+
+// Both hosts answer the calls above: a merge once dropped them from each
+for (const file of ["app_src/host.js", "uxp-src/host/photoshop.js"]) {
+  const source = require("fs").readFileSync(require("path").join(__dirname, "..", file), "utf8");
+  for (const name of ["getStudioDocuments", "saveStudioDocuments"]) assert.ok(source.includes("function " + name + "("), file + " lacks " + name);
+}

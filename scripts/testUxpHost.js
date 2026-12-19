@@ -233,6 +233,8 @@ const loadKeysHelper = () => {
   assert.deepStrictEqual(keys.parseState("a|7"), { state: "a", beat: "7", focusStolen: false });
   // The Windows reader adds "|F" while a Photoshop tooltip holds the keyboard focus
   assert.deepStrictEqual(keys.parseState("aCTRLa|8|F"), { state: "aCTRLa", beat: "8", focusStolen: true });
+  assert.deepStrictEqual(keys.parseState("aWINa|9|R"), { state: "aWINa", beat: "9", focusStolen: false, rosetta: true });
+  assert.strictEqual(keys.parseState("a|R").rosetta, undefined, "A marker without a beat is not a report");
   assert.deepStrictEqual(keys.parseState("a"), { state: "a", beat: null, focusStolen: false }, "TypeR's own placeholder has no beat");
   assert.deepStrictEqual(keys.parseState(""), { state: "a", beat: null, focusStolen: false });
 
@@ -956,6 +958,14 @@ const ellipseMask = (width, height) => {
 };
 const mask = ellipseMask(600, 400);
 const maskBounds = boundsOf(100, 50, 700, 450);
+assert.strictEqual(port._ellipseMask(mask, maskBounds), true);
+for (const index of [0, 600 * 200 + 300, 600 * 210 + 107]) {
+  const damaged = { ...mask, data: mask.data.slice() };
+  damaged.data[index] = 255 - damaged.data[index];
+  assert.strictEqual(port._ellipseMask(damaged, maskBounds), false, "Reject holes and stray pixels");
+}
+assert.strictEqual(port._ellipseMask({ ...mask, top: 0 }, maskBounds), false);
+assert.strictEqual(port._ellipseMask({ ...mask, data: new Uint16Array(mask.data) }, maskBounds), false);
 const polygon = [];
 for (let i = 0; i < 720; i++) {
   const angle = (i / 720) * Math.PI * 2;

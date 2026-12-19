@@ -238,7 +238,7 @@ const prepareSmartPasteInner = async (request, adapter, settings, lines) => {
     const autoSize = settings.autoSize === true && !handDrawn && !settings.keepSize && !punctuationOnly;
     const consistent = !picked.role && picked.style.bubbleType !== "shout" && picked.style.bubbleType !== "narration";
     ({ style, plan: chamber } = applySmartStroke(style, input, chamber));
-    const vertical = isVerticalStyle(style) || input.vertical === true;
+    const vertical = isVerticalStyle(style) || (style.textProps.layerText.orientation !== "horizontal" && input.vertical === true);
     const payload = {
       text: line.text,
       richTextRuns: line.richTextRuns || null,

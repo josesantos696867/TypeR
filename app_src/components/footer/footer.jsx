@@ -1,3 +1,4 @@
+import { quickHint, useQuickActions } from "../quickActions";
 import "./footer.scss";
 
 import React from "react";
@@ -31,7 +32,7 @@ export const footerModeLabel = (id) => ({
 // narrow panel, or when Settings > Appearance asks for it, an icon replaces the
 // label. The tooltip always spells out the state, so the hint text is never
 // read as one.
-const ModeToggle = ({ mode, compact }) => {
+const ModeToggle = ({ mode, compact, onContextMenu }) => {
   const { on, label, hint, Icon, onClick, unavailable } = mode;
   const state = on ? (locale.multiBubbleModeOn || "ON") : (locale.multiBubbleModeOff || "OFF");
   return (
@@ -42,7 +43,9 @@ const ModeToggle = ({ mode, compact }) => {
       aria-pressed={!!on}
       aria-disabled={!!unavailable}
       aria-label={label}
-      title={label + " (" + state + ") – " + hint}
+      title={label + " (" + state + ") – " + hint + quickHint(mode.id)}
+      onContextMenu={onContextMenu}
+      aria-haspopup={onContextMenu ? "menu" : undefined}
       onClick={onClick}
     >
       <span className={"footer-mode-dot" + (on ? " is-on" : "")} />
@@ -101,6 +104,8 @@ const useCompactModes = (actionsRef, modesRef, measureRef) => {
     if (typeof ResizeObserver === "function" && actionsRef.current && actionsRef.current.parentNode) {
       observer = new ResizeObserver(update);
       observer.observe(actionsRef.current.parentNode);
+      // The Studio label appears after the installation check resolves.
+      observer.observe(actionsRef.current);
       if (measureRef.current) observer.observe(measureRef.current);
     }
     return () => {
@@ -132,6 +137,7 @@ const AppFooter = React.memo(function AppFooter() {
     smartPasteAutoClean: state.smartPasteAutoClean,
     uiLayout: state.uiLayout,
   }));
+  const quick = useQuickActions(context);
   const openSettings = () => {
     context.dispatch({
       type: "setModal",
@@ -223,6 +229,7 @@ const AppFooter = React.memo(function AppFooter() {
 
   return (
     <React.Fragment>
+      {quick.popup}
       {/* Panel actions: icons, so the mode toggles keep the room */}
       <div className="footer-actions" ref={actionsRef}>
         {uiVisible.footerHelp !== false && (
@@ -238,7 +245,9 @@ const AppFooter = React.memo(function AppFooter() {
           type="button"
           className={"footer-icon-button" + (synced ? " is-active" : "")}
           data-tour="import-pages"
-          title={repoLabel}
+          title={repoLabel + quickHint("repo")}
+          onContextMenu={quick.open("repo")}
+          aria-haspopup="menu"
           aria-label={repoLabel}
           onClick={openRepository}
         >
@@ -257,7 +266,7 @@ const AppFooter = React.memo(function AppFooter() {
       {modes.length > 0 && (
       <React.Fragment>
         <div className={"footer-modes" + (compact ? " is-compact" : "")} ref={modesRef}>
-          {modes.map((mode) => <ModeToggle key={mode.id} mode={mode} compact={compact} />)}
+          {modes.map((mode) => <ModeToggle onContextMenu={quick.open(mode.id)} key={mode.id} mode={mode} compact={compact} />)}
         </div>
         <ModeMeasure ref={measureRef} modes={modes} />
       </React.Fragment>

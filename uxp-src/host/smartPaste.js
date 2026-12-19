@@ -591,7 +591,7 @@ function paintCleanup(doc, plan, cachedCleanId) {
   }
   const commands = [];
   if (!alreadyActive) commands.push({ _obj: "select", _target: [{ _ref: "layer", _id: cleanId }], makeVisible: false });
-  commands.push(polygonSelection(plan.cleanupPolygon));
+  if (!plan.currentSelection) commands.push(polygonSelection(plan.cleanupPolygon));
   if (plan.cleanupInset > 0) commands.push({ _obj: "contract", by: px(plan.cleanupInset) });
   const rgb = plan.fillRGB || { red: 255, green: 255, blue: 255 };
   commands.push(
@@ -1028,6 +1028,7 @@ function smartPasteSelectionProbe() {
 }
 
 module.exports = {
+  paintCleanup,
   methods: { smartPaste, smartPasteCapture, smartPasteMeasure, smartPasteCommit, getHistorySnapshot, restoreHistoryState, replaySelectionTrigger, ensureWandSampleAll, smartPasteSelectionProbe },
   getHistorySnapshotObj,
   hasTrackedHistory,

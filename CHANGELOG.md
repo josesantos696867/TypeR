@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Pasting, centering text and applying styles are faster, especially in the Legacy (CEP) panel. Editing a line in a long script no longer requires reading the whole script again.
+- Right-click **Paste** to split a text layer into words or letters. Right-click **Center** to harmonize text sizes in a selection, on a page or across an imported chapter. Changed pages stay open for review.
+- Right-click **TextShapeR** to edit line breaks, **Auto clean** to fill a selection with black or white, or the folder button to save PSD, JPG or PNG copies in bulk.
+- Right-click a tab to import a Word (.docx) or plain text (.txt) script. Search it with **Ctrl+F** in Photoshop, including on Mac, where Photoshop uses **Cmd+F** for its own search. Enter and Shift+Enter move through matches without changing the line to paste.
+- Centering and Smart Paste use the exact centre of an ellipse marquee, and rectangle marquees skip the outline scan.
+- Smart Paste keeps a horizontal style horizontal when the Type tool is set to vertical text. Untagged bubbles take the default style.
+- The TypeR Studio button can list and save open Photoshop documents again.
+
 ## 3.0.5.7
 
 - Keep the first Smart Paste placement centered while preserving spaces and tabs at automatic line breaks. Recover the clicked chamber when the selection spans several connected balloons.

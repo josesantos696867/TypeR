@@ -18,6 +18,7 @@ const hostFiles = [
     __dirname + '/app_src/lib/jam/jamUtils.jsxinc',
     __dirname + '/app_src/fontVariantResolver.jsxinc',
     __dirname + '/app_src/bubbleGeometry.jsxinc',
+    __dirname + '/app_src/quickTools.jsxinc',
     __dirname + '/app_src/host.js'
 ].map(file => path.normalize(file));
 

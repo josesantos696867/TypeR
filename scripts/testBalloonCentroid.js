@@ -104,7 +104,7 @@ const textBounds = { left: 150, top: 130, right: 250, bottom: 170, width: 100, h
 
 moves.length = 0;
 positionLayer(selection, textBounds, 0, null);
-assert.deepStrictEqual(moves[0], { dx: 0, dy: 0 }, "without a target the selection centre keeps the historical behaviour");
+assert.deepStrictEqual(moves, [], "a text already on the selection centre is not moved");
 
 moves.length = 0;
 positionLayer(selection, textBounds, 0, { x: 180, y: 160 });
