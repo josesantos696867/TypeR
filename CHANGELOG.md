@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 3.1.0.1
+
+- Double pages are joined in the translation: a PSD or PNG much wider than the others takes two pages of the script, when the script counts more pages than the files. On by default, under **Settings > Pages > Join double pages**. TypeR Studio follows the same pages.
+
 ## 3.1.0
 
 - Pasting, centering text and applying styles are faster, especially in the Legacy (CEP) panel. Editing a line in a long script no longer requires reading the whole script again.
