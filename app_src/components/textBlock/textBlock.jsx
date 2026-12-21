@@ -5,7 +5,7 @@ import PropTypes from "prop-types";
 import { FiArrowRightCircle, FiBold, FiItalic, FiTarget } from "react-icons/fi";
 
 import config from "../../config";
-import { nativeAlert, locale, setActiveLayerText, resizeTextArea, scrollToLine, openFile, parseMarkdownRuns } from "../../utils";
+import { nativeAlert, locale, setActiveLayerText, resizeTextArea, scrollToLine, openFile, readImageSizes, parseMarkdownRuns } from "../../utils";
 import { convertHtmlToMarkdownDetailed } from "../../markdownConvert";
 import { analyzeStructuralNumbers } from "../../structuralNumbers";
 import { writePasteDebugReport } from "../../pasteDebug";
@@ -13,7 +13,7 @@ import { useContext } from "../../context";
 import { notePerfRender } from "../../perfDebug";
 import { formatMarkdownSelection, markdownKeepsPlainText } from "../../markdownFormatting";
 import { changedRange, replaceUndoable } from "../../textAreaEdit";
-import { createPageImageLookup, getImageForPage } from "../../pageImageMapping";
+import { createPageImageLookup, getImageForPage, getLastScriptPage } from "../../pageImageMapping";
 import { parsePageMarker } from "../../pageMarker";
 import { isBlockingModal, practiceTabIds, whatsNewSession } from "../../whatsNewSession";
 import { EMPTY_FIND, findScriptMatches, indexScriptLines, isInScript, isScriptFindKey, matchIndexFrom, onScriptFindRequest, pasteLineAt, scrollTopToReveal, stepMatchIndex, textPlace } from "../../scriptFind";
@@ -285,6 +285,7 @@ const TextBlock = React.memo(function TextBlock() {
     lines: state.lines,
     images: state.images,
     pageImageMatchMode: state.pageImageMatchMode,
+    mergeWidePages: state.mergeWidePages,
     autoClosePSD: state.autoClosePSD,
     autoScrollText: state.autoScrollText,
     currentTabId: state.currentTabId,
@@ -306,10 +307,25 @@ const TextBlock = React.memo(function TextBlock() {
   const [rowLayout, setRowLayout] = React.useState(null);
   const [viewport, setViewport] = React.useState({ top: 0, height: 600 });
   const scrollFrameRef = React.useRef(null);
-  const pageImageLookup = React.useMemo(
-    () => createPageImageLookup(context.state.images, context.state.pageImageMatchMode),
-    [context.state.images, context.state.pageImageMatchMode]
+  const mergeWidePages = context.state.mergeWidePages !== false;
+  const lastScriptPage = React.useMemo(
+    () => (mergeWidePages ? getLastScriptPage(context.state.lines) : 0),
+    [context.state.lines, mergeWidePages]
   );
+  const pageImageLookup = React.useMemo(
+    () => createPageImageLookup(context.state.images, context.state.pageImageMatchMode, lastScriptPage),
+    [context.state.images, context.state.pageImageMatchMode, lastScriptPage]
+  );
+
+  // Spreads are told apart by their size: read once per linked folder, from
+  // the file headers only
+  React.useEffect(() => {
+    const images = context.state.images;
+    if (!mergeWidePages || !images || !images.length || images.every((image) => image.width !== undefined)) return;
+    readImageSizes(images.map((image) => image.path), (sizes) => {
+      context.dispatch({ type: "setImageSizes", images, sizes: Array.isArray(sizes) ? sizes : [] });
+    });
+  }, [context.state.images, mergeWidePages]);
 
   // Fix: only resize when text changes, not on every render
   React.useEffect(resizeTextArea, [context.state.text]);

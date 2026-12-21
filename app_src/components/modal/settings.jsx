@@ -165,6 +165,7 @@ const SettingsModal = React.memo(function SettingsModal() {
     internalPadding: state.internalPadding,
     interpretMarkdown: state.interpretMarkdown,
     resetLineCounterOnPage: state.resetLineCounterOnPage,
+    mergeWidePages: state.mergeWidePages,
     editorTheme: state.editorTheme,
     customThemes: state.customThemes,
     backgroundImage: state.backgroundImage,
@@ -260,6 +261,7 @@ const SettingsModal = React.memo(function SettingsModal() {
   const [interpretMarkdown, setInterpretMarkdown] = React.useState(
     context.state.interpretMarkdown !== false
   );
+  const [mergeWidePages, setMergeWidePages] = React.useState(context.state.mergeWidePages !== false);
   const [resetLineCounterOnPage, setResetLineCounterOnPage] = React.useState(
     context.state.resetLineCounterOnPage !== false
   );
@@ -773,6 +775,11 @@ const SettingsModal = React.memo(function SettingsModal() {
     setEdited(true);
   };
 
+  const changeMergeWidePages = (e) => {
+    setMergeWidePages(e.target.checked);
+    setEdited(true);
+  };
+
   const changeResetLineCounterOnPage = (e) => {
     setResetLineCounterOnPage(e.target.checked);
     setEdited(true);
@@ -1218,6 +1225,9 @@ const SettingsModal = React.memo(function SettingsModal() {
         type: "setInterpretMarkdown",
         value: interpretMarkdown,
       });
+    }
+    if (mergeWidePages !== (context.state.mergeWidePages !== false)) {
+      context.dispatch({ type: "setMergeWidePages", value: mergeWidePages });
     }
     if (resetLineCounterOnPage !== context.state.resetLineCounterOnPage) {
       context.dispatch({
@@ -1903,6 +1913,12 @@ const SettingsModal = React.memo(function SettingsModal() {
                 <div className="field-descr">{locale.settingsPageImageMatchHint}</div>
               </div>
               <div className="settings-checkbox-grid">
+                {renderToggle(
+                  mergeWidePages,
+                  changeMergeWidePages,
+                  locale.settingsMergeWidePagesLabel,
+                  locale.settingsMergeWidePagesHint
+                )}
                 {renderToggle(
                   resetLineCounterOnPage,
                   changeResetLineCounterOnPage,

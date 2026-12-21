@@ -119,7 +119,7 @@ export const EXPORTED_SETTINGS = [
   'smartPasteDistribute', 'smartPasteAutoWrap', 'smartPasteAutoSize', 'smartPasteMinScale', 'smartPasteHyphenation', 'smartPasteAutoSizeVariation', 'smartPasteAutoSizeScale', 'refontRules', 'showTips',
   'showQuickStyleSize', 'inlineTextShapeR', 'textShapeRBubbleAware', 'dehyphenateTextShapeR',
   'preserveTextShapeRSpaces', 'autoScrollText', 'internalPadding', 'interpretMarkdown', 'styleSizeStep',
-  'resetLineCounterOnPage', 'uiLayout', 'editorTheme', 'customThemes',
+  'resetLineCounterOnPage', 'mergeWidePages', 'uiLayout', 'editorTheme', 'customThemes',
   'presetShortcuts', 'disablePunctuationLigatures',
 ];
 // A value a profile never stored is left out: the importer keeps its own

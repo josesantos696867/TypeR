@@ -8,7 +8,7 @@
 import React from "react";
 import { csInterface } from "./utils";
 import { parsePageMarker } from "./pageMarker";
-import { createPageImageLookup, getImageForPage } from "./pageImageMapping";
+import { createPageImageLookup, getImageForPage, getLastScriptPage } from "./pageImageMapping";
 
 const FROM = "TypeR Studio";
 // Pages opened in a Photoshop that had no TypeR panel open: the script still
@@ -157,9 +157,10 @@ const useStudioScript = (dispatch, getState) => {
 // the build, which TypeR Studio's users would all download again.)
 
 // The page each line is on, as the text block opens them: the first page
-// until a heading names another one
-const imagesOfLines = (lines, images) => {
-  const lookup = createPageImageLookup(images);
+// until a heading names another one. Same matching as the text block: the
+// mode of the settings, and double pages joined unless that option is off.
+const imagesOfLines = (lines, images, mode = "filename", mergeWidePages = true) => {
+  const lookup = createPageImageLookup(images, mode, mergeWidePages !== false ? getLastScriptPage(lines) : 0);
   let image = images[0] || null;
   return lines.map((line) => {
     if (line.ignore) {
@@ -177,12 +178,12 @@ const fileName = (path) => String(path || "").split(/[\\/]/).pop().toLowerCase()
 // page left is to be remembered at: { index, left }. index is null when
 // there is nowhere to go: the page isn't one of the script's, has no line, or
 // is already the current line's. `kept` maps a page's path to its line.
-const lineForPage = ({ lines, images, currentLineIndex, path, kept }) => {
+const lineForPage = ({ lines, images, currentLineIndex, path, kept, mode, mergeWidePages }) => {
   const none = { index: null, left: null };
   if (!Array.isArray(lines) || !Array.isArray(images) || !images.length || !path) return none;
   const target = images.find((image) => image.path === path) || images.find((image) => fileName(image.path || image.name) === fileName(path));
   if (!target) return none;
-  const owners = imagesOfLines(lines, images);
+  const owners = imagesOfLines(lines, images, mode, mergeWidePages);
   const at = lines.findIndex((line) => line.rawIndex === currentLineIndex);
   const current = at >= 0 ? owners[at] : null;
   if (current === target) return none;
@@ -205,7 +206,7 @@ const useStudioPage = (dispatch, getState) => {
       if (!state || !state.text) return false;
       const tab = String(state.currentTabId || "");
       const kept = keptByTab[tab] || (keptByTab[tab] = {});
-      const { index, left } = lineForPage({ lines: state.lines, images: state.images, currentLineIndex: state.currentLineIndex, path, kept });
+      const { index, left } = lineForPage({ lines: state.lines, images: state.images, currentLineIndex: state.currentLineIndex, path, kept, mode: state.pageImageMatchMode, mergeWidePages: state.mergeWidePages });
       if (index === null) return false;
       if (left) kept[left.path] = left.index;
       dispatch({ type: "setCurrentLineIndex", index, scroll: true });

@@ -4918,6 +4918,34 @@ function _collectDocumentFontData() {
   return results;
 }
 
+// Page sizes from the first 26 bytes of each file (PSD, PSB, PNG), without
+// opening any document; as readImageSizes in host.js
+async function readImageSizes(pathsJson) {
+  const fs = require("fs");
+  const { toUrl } = require("./files");
+  let paths = [];
+  try { paths = JSON.parse(pathsJson); } catch (error) {}
+  const sizes = await Promise.all((Array.isArray(paths) ? paths : []).map(async (path) => {
+    let fd = null;
+    try {
+      fd = await fs.open(toUrl(path), "r");
+      const buffer = new ArrayBuffer(26);
+      const { bytesRead } = await fs.read(fd, buffer, 0, 26, 0);
+      if (bytesRead < 26) return null;
+      const view = new DataView(buffer);
+      const tag = String.fromCharCode(view.getUint8(0), view.getUint8(1), view.getUint8(2), view.getUint8(3));
+      if (tag === "8BPS") return { width: view.getUint32(18), height: view.getUint32(14) };
+      if (tag.slice(1) === "PNG") return { width: view.getUint32(16), height: view.getUint32(20) };
+      return null;
+    } catch (error) {
+      return null;
+    } finally {
+      if (fd !== null) try { await fs.close(fd); } catch (error) {}
+    }
+  }));
+  return JSON.stringify(sizes);
+}
+
 // FontScanR: open a .psd file, extract font/style data from all its text
 // layers, then close it (unless it was already open in Photoshop)
 async function scanPsdFonts(path) {
@@ -5148,6 +5176,7 @@ module.exports = {
     openFile,
     getStudioDocuments,
     saveStudioDocuments,
+    readImageSizes,
     scanPsdFonts,
   },
   invalidateFontList,

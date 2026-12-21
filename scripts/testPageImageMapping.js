@@ -94,6 +94,24 @@ assert.strictEqual(getImageForPage(offsetPages, 0, byOrder), null);
 assert.strictEqual(getImageForPage([], 1, createPageImageLookup([], "order")), null);
 assert.strictEqual(getImageForPage(duplicatePages, 2, createPageImageLookup(duplicatePages, "order")), duplicatePages[1]);
 
+// A wide file takes two script pages when the script counts more pages
+const page = (n, width = 700) => ({ name: `${String(n).padStart(2, "0")}.psd`, width, height: 1000 });
+const withSpread = [page(1), page(2, 1400), page(3), page(4)];
+let wideLookup = createPageImageLookup(withSpread, "filename", 5);
+assert.deepStrictEqual([1, 2, 3, 4, 5].map((n) => withSpread.indexOf(wideLookup.get(n))), [0, 1, 1, 2, 3]);
+wideLookup = createPageImageLookup(withSpread, "order", 5);
+assert.strictEqual(wideLookup.get(3), withSpread[1]);
+assert.strictEqual(wideLookup.get(5), withSpread[3]);
+// The script already counts the files, or the option is off: unchanged
+assert.strictEqual(createPageImageLookup(withSpread, "filename", 4).get(3), withSpread[2]);
+assert.strictEqual(createPageImageLookup(withSpread, "filename").get(3), withSpread[2]);
+// No size known, portrait only, or named after its pages: unchanged
+assert.strictEqual(createPageImageLookup(withSpread.map(({ name }) => ({ name })), "filename", 5).get(3).name, "03.psd");
+assert.strictEqual(createPageImageLookup([page(1, 700), page(2, 900), page(3, 300)], "filename", 4).get(2).name, "02.psd");
+const namedSpread = [page(1), { ...page(2, 1400), name: "02-03.psd" }, page(4)];
+assert.strictEqual(createPageImageLookup(namedSpread, "filename", 4).get(4), namedSpread[2]);
+console.log("wide page merge regressions passed");
+
 const loadContext = require("./helpers/loadContext");
 assert.strictEqual(loadContext().initial.pageImageMatchMode, "filename");
 assert.strictEqual(loadContext({ pageImageMatchMode: "order" }).initial.pageImageMatchMode, "order");
@@ -106,4 +124,11 @@ state = reducer(state, { type: "import", data: {} });
 assert.strictEqual(state.pageImageMatchMode, "order", "older imports preserve the chosen mode");
 assert.strictEqual(reducer(state, { type: "import", data: { pageImageMatchMode: "filename" } }).pageImageMatchMode, "filename");
 assert.strictEqual(reducer(state, { type: "setPageImageMatchMode", value: "invalid" }).pageImageMatchMode, "filename");
+const linked = [{ name: "01.psd", path: "C:/a/01.psd" }, { name: "02.psd", path: "C:/a/02.psd" }];
+state = reducer(state, { type: "setImages", images: linked });
+const sized = reducer(state, { type: "setImageSizes", images: linked, sizes: [{ width: 700, height: 1000 }, null] });
+assert.deepStrictEqual(sized.images.map(({ width, height }) => [width, height]), [[700, 1000], [0, 0]]);
+assert.strictEqual(reducer(sized, { type: "setImageSizes", images: linked, sizes: [] }), sized, "sizes for other files are dropped");
+assert.strictEqual(initial.mergeWidePages, true);
+assert.strictEqual(reducer(initial, { type: "setMergeWidePages", value: false }).mergeWidePages, false);
 console.log("page matching mode persistence and offset regressions passed");

@@ -133,6 +133,7 @@ const storeFields = [
   "styleSizeTipLastChangeAt",
   "styleSizeTipShown",
   "resetLineCounterOnPage",
+  "mergeWidePages",
   "tabs",
   "currentTabId",
   "uiLayout",
@@ -395,6 +396,7 @@ const initialState = {
   interpretMarkdown: storage.data?.interpretMarkdown !== false,
   styleSizeStep: 1,
   resetLineCounterOnPage: storage.data?.resetLineCounterOnPage !== false,
+  mergeWidePages: storage.data?.mergeWidePages !== false,
   ...storage.data,
   pageImageMatchMode: normalizePageImageMatchMode(storage.data?.pageImageMatchMode),
   textShapeRUsageCount: Math.min(
@@ -1460,6 +1462,17 @@ const baseReducer = (state, action) => {
       break;
     }
 
+    // Sizes arrive after the files were linked: only for the same files, and
+    // 0 marks one that could not be read so it is not asked again
+    case "setImageSizes": {
+      if (state.images !== action.images || !Array.isArray(action.sizes)) return state;
+      newState.images = state.images.map((image, index) => {
+        const size = action.sizes[index];
+        return { ...image, width: size?.width || 0, height: size?.height || 0 };
+      });
+      break;
+    }
+
     case "updateShortcut": {
       newState.shortcut = { ...defaultShortcut, ...state.shortcut, ...action.shortcut };
       if (action.presetShortcuts !== undefined) {
@@ -1573,6 +1586,11 @@ const baseReducer = (state, action) => {
 
     case "setResetLineCounterOnPage": {
       newState.resetLineCounterOnPage = action.value !== false;
+      break;
+    }
+
+    case "setMergeWidePages": {
+      newState.mergeWidePages = action.value !== false;
       break;
     }
 

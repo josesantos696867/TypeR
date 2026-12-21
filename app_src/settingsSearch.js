@@ -122,6 +122,7 @@ const SECTIONS = [
     group: "settingsGroupPages",
     entries: [
       { title: "settingsPageImageMatchLabel", hint: "settingsPageImageMatchHint", also: ["settingsPageImageMatchFilename", "settingsPageImageMatchOrder"], keywords: "sync psd filename folder order pagina pasta nome ordem" },
+      { title: "settingsMergeWidePagesLabel", hint: "settingsMergeWidePagesHint", keywords: "spread double dupla pagina larga wide psd" },
       { title: "settingsResetLineCounterOnPageLabel", hint: "settingsResetLineCounterOnPageHint", keywords: "numero numerotation number" },
       { title: "settingsAutoClosePsdLabel", hint: "settingsAutoClosePsdHint", keywords: "fermer close psd" },
     ],

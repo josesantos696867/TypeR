@@ -35,4 +35,11 @@ assert.deepStrictEqual(lineForPage({ lines: lines.slice(0, 6), images, currentLi
 // Found by its name when the path differs
 assert.strictEqual(lineForPage({ lines, images, currentLineIndex: 3, path: "/Users/me/chapter/02.PSD", kept: {} }).index, 6);
 
+// A double page takes the script's two pages, as in the text block
+const sized = [{ ...image("01.psd"), width: 700, height: 1000 }, { ...image("02.psd"), width: 1400, height: 1000 }, { ...image("03.psd"), width: 700, height: 1000 }];
+const paged = lines.map((line) => ({ ...line, isPage: (/^Page (\d+)$/.exec(line.rawText) || [])[1] * 1 || null }));
+assert.deepStrictEqual(imagesOfLines(paged, sized).slice(9).map((one) => one.name), ["02.psd", "03.psd", "03.psd"]);
+assert.deepStrictEqual(imagesOfLines(paged, sized, "filename", false).slice(9).map((one) => one.name), ["03.psd", "03.psd", "03.psd"]);
+assert.strictEqual(lineForPage({ lines: paged, images: sized, currentLineIndex: 2, path: "web-file://03.psd", kept: {}, mergeWidePages: true }).index, 11);
+
 console.log("studioPage: ok");

@@ -7096,6 +7096,38 @@ function createTextLayersInStoredSelections(data, point) {
   return state.result;
 }
 
+function _headerUint32(head, offset) {
+  return ((head.charCodeAt(offset) * 256 + head.charCodeAt(offset + 1)) * 256 + head.charCodeAt(offset + 2)) * 256 + head.charCodeAt(offset + 3);
+}
+
+// Page sizes from the first 26 bytes of each file (PSD, PSB, PNG), without
+// opening any document: one call for the whole folder stays instant. Other
+// formats, and files that cannot be read, answer null.
+function readImageSizes(pathsJson) {
+  var paths = jamJSON.parse(pathsJson);
+  var sizes = [];
+  for (var i = 0; i < paths.length; i++) {
+    var size = null;
+    var file = new File(paths[i]);
+    try {
+      file.encoding = "BINARY";
+      if (file.open("r")) {
+        var head = file.read(26);
+        file.close();
+        if (head.length === 26 && head.substr(0, 4) === "8BPS") {
+          size = { width: _headerUint32(head, 18), height: _headerUint32(head, 14) };
+        } else if (head.length === 26 && head.substr(1, 3) === "PNG") {
+          size = { width: _headerUint32(head, 16), height: _headerUint32(head, 20) };
+        }
+      }
+    } catch (readError) {
+      try { file.close(); } catch (closeError) {}
+    }
+    sizes.push(size);
+  }
+  return jamJSON.stringify(sizes);
+}
+
 function openFile(path, autoClose) {
   try {
     var file = File(path);
