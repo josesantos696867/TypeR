@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 3.1.0.3
+
 - The **?!** button next to the script search replaces `...` with `…` and `!?` with `?!` in the whole script. Right-click it for one replacement at a time, the crossbar I (`|`) and common manga symbols such as ♥, ♪ and ★. The toolbar on selected text has the same replacements for that text only.
 - Pasting a long formatted script (from Word or Google Docs) no longer freezes the panel.
 
