@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The text size step next to **Center** accepts decimals, with a comma or a point, and values under 1 px, such as `0,5`, `1,7` or `2.4`.
+
 ## 3.1.0.1
 
 - Double pages are joined in the translation: a PSD or PNG much wider than the others takes two pages of the script, when the script counts more pages than the files. On by default, under **Settings > Pages > Join double pages**. TypeR Studio follows the same pages.

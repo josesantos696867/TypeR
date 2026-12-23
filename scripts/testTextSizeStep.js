@@ -58,4 +58,11 @@ const paragraphs = runStep(1, { ...mixed, textKey: "PLAIN\nAND BOLD", paragraphS
 ] });
 assert.deepStrictEqual(paragraphs.layerText.paragraphStyleRange.map(p => [p.from, p.to, p.paragraphStyle.align, p.paragraphStyle.spaceAfter]),
   [[0, 6, "left", 3], [6, 14, "center", 7]], "every paragraph keeps its formatting");
+
+// The step field takes decimals, comma or point, and values under one pixel.
+const { reducer, initial } = require("./helpers/loadContext")();
+const typed = increment => reducer(initial, { type: "setTextSizeIncrement", increment }).textSizeIncrement;
+assert.deepStrictEqual(["1,7", "2.4", "0,5", "3,", 5, "0", "150", "0,001", ""].map(typed), [1.7, 2.4, 0.5, 3, 5, 1, 99, 0.01, ""]);
+const small = runStep(-0.5, { textKey: "SMALL", textStyleRange: [{ from: 0, to: 5, textStyle: style({ size: 20 }) }] });
+assert.strictEqual(small.layerText.textStyleRange[0].textStyle.size, 19.5);
 console.log("text size step tests passed");

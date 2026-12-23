@@ -10,6 +10,7 @@ import { FaMagic } from "react-icons/fa";
 import { csInterface, locale, nativeConfirm, setActiveLayerText, setLayerTextFast, getSelectionBoundsHash, addPhotoshopEventListener, hasReceivedPhotoshopEvents, isPhotoshopSelectEvent, isPhotoshopMoveEvent, isPhotoshopSelectionOnlyEvent, isHostActionPending, isPanelIdle, isPanelInteracting, notePanelActivity, startSelectionMonitoring, stopSelectionMonitoring, getSelectionChanged, getCurrentSelectionShape, deselectDocument, undoLastTextChange, getActiveLayerRenderedText, getAllLayersRenderedTexts, alignTextLayerToSelection, changeActiveLayerTextSize, getStyleObject, getUserFonts, refreshUserFonts, scrollToLine, parseMarkdownRuns } from "../../utils";
 import { useContext } from "../../context";
 import { getScaledStyle } from "../../textLayerPayload";
+import { sanitizeStyleSizeInput } from "../../styleSizePresets";
 import { isDuplicateSelection } from "../../multiBubbleHistory";
 import { getBubbleCacheKey, haveSameLayerSize, findEnclosingBubbleShape, selectionTouchesLayer } from "../../textShapeRTracking";
 import { isShortcutActiveForEvent, pasteInSelection, withShortcutHint } from "../../shortcutCommands";
@@ -1408,12 +1409,26 @@ const PreviewBlock = React.memo(function PreviewBlock() {
     });
   }, [inlineLayerSource.text, inlineLayerSource.loading, ensureBubbleShape, inlineCalibration, context, flashShapeFeedback, textShapeREngine]);
 
+  // The text being typed: "1," and "0" are on their way to a decimal
+  const [incrementDraft, setIncrementDraft] = React.useState(null);
   const handleIncrementChange = React.useCallback((e) => {
-    context.dispatch({ type: "setTextSizeIncrement", increment: e.target.value });
+    const value = sanitizeStyleSizeInput(e.target.value);
+    setIncrementDraft(value);
+    context.dispatch({ type: "setTextSizeIncrement", increment: value });
   }, [context.dispatch]);
 
+  const handleIncrementKeyDown = React.useCallback((e) => {
+    if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+    e.preventDefault();
+    const next = (context.state.textSizeIncrement || 1) + (e.key === "ArrowUp" ? 1 : -1);
+    if (next <= 0) return;
+    setIncrementDraft(null);
+    context.dispatch({ type: "setTextSizeIncrement", increment: next });
+  }, [context.state.textSizeIncrement, context.dispatch]);
+
   const handleIncrementBlur = React.useCallback(() => {
-    if (!context.state.textSizeIncrement || context.state.textSizeIncrement < 1) {
+    setIncrementDraft(null);
+    if (!context.state.textSizeIncrement) {
       context.dispatch({ type: "setTextSizeIncrement", increment: 1 });
     }
   }, [context.state.textSizeIncrement, context.dispatch]);
@@ -1510,7 +1525,7 @@ const PreviewBlock = React.memo(function PreviewBlock() {
                 <FiMinusCircle size={18} />
               </button>
               <div className="preview-top_size-input">
-                <input min={1} max={99} type="number" value={context.state.textSizeIncrement || ""} onChange={handleIncrementChange} onBlur={handleIncrementBlur} className="topcoat-text-input" />
+                <input type="text" inputMode="decimal" value={incrementDraft ?? (context.state.textSizeIncrement || "")} onChange={handleIncrementChange} onKeyDown={handleIncrementKeyDown} onBlur={handleIncrementBlur} className="topcoat-text-input" />
                 <span>px</span>
               </div>
               <button className="topcoat-icon-button--large" title={locale.layerTextSizePlus} onClick={handleIncrease}>

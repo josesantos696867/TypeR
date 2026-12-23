@@ -32,6 +32,7 @@ import {
   cycleStyleSizePreset,
   normalizeStyleSizePresets,
   normalizeStyleSizePresetWidthConfig,
+  parseStyleSize,
   setStyleSizePreset,
   updateActiveStyleSizePreset,
 } from "./styleSizePresets";
@@ -845,10 +846,8 @@ const baseReducer = (state, action) => {
       if (increment === "" || increment === null || increment === undefined) {
         newState.textSizeIncrement = "";
       } else {
-        increment = parseInt(increment) || 1;
-        if (increment < 1) increment = 1;
-        if (increment > 99) increment = 99;
-        newState.textSizeIncrement = increment;
+        increment = parseStyleSize(increment) ?? 1;
+        newState.textSizeIncrement = Math.min(99, Math.max(0.01, Math.round(increment * 100) / 100));
       }
       break;
     }
