@@ -354,6 +354,10 @@ body.light-theme .text-block {
       background: rgba(61, 136, 207, 0.18);
       outline: none;
     }
+    &.m-text {
+      font-size: 12px;
+      font-weight: 700;
+    }
   }
 }
 .text-message {

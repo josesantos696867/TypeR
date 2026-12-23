@@ -2,7 +2,7 @@ import "./textBlock.scss";
 
 import React from "react";
 import PropTypes from "prop-types";
-import { FiArrowRightCircle, FiBold, FiItalic, FiTarget } from "react-icons/fi";
+import { FiArrowRightCircle, FiBold, FiChevronDown, FiItalic, FiTarget } from "react-icons/fi";
 
 import config from "../../config";
 import { nativeAlert, locale, setActiveLayerText, resizeTextArea, scrollToLine, openFile, readImageSizes, parseMarkdownRuns } from "../../utils";
@@ -13,6 +13,9 @@ import { useContext } from "../../context";
 import { notePerfRender } from "../../perfDebug";
 import { formatMarkdownSelection, markdownKeepsPlainText } from "../../markdownFormatting";
 import { changedRange, replaceUndoable } from "../../textAreaEdit";
+import { onScriptEditRequest, swapGlyphs } from "../../scriptGlyphs";
+import { menuAnchor } from "../contextMenu";
+import { GlyphMenu, keepFocus } from "../glyphMenu";
 import { createPageImageLookup, getImageForPage, getLastScriptPage } from "../../pageImageMapping";
 import { parsePageMarker } from "../../pageMarker";
 import { isBlockingModal, practiceTabIds, whatsNewSession } from "../../whatsNewSession";
@@ -804,7 +807,66 @@ const TextBlock = React.memo(function TextBlock() {
     [context.dispatch, context.state.text, markdownEnabled]
   );
 
-  const handleFormatMouseDown = React.useCallback((event) => event.preventDefault(), []);
+  // The whole script, the selection only, or a symbol: after the caret or the
+  // selection, or at the end of the current line when the script has no caret
+  const editScript = React.useCallback(({ swaps, selectionOnly, glyph, atCaret }) => {
+    const textArea = textAreaRef.current;
+    if (!textArea) return;
+    const state = context.getState();
+    const text = state.text || "";
+    const marks = {
+      prefixes: state.styles.reduce((all, style) => all.concat(style.prefixes || []), state.ignoreLinePrefixes || []),
+      tags: state.ignoreTags || [],
+    };
+    let start = textArea.selectionStart;
+    let end = textArea.selectionEnd;
+    let next;
+    if (glyph) {
+      const line = state.lines[state.currentLineIndex];
+      const at = atCaret || !line ? end : rawLineOffset(text, line.rawIndex) + line.rawText.length;
+      next = text.slice(0, at) + glyph + text.slice(at);
+      if (start === end) start = at + glyph.length;
+      end = at + glyph.length;
+    } else if (selectionOnly) {
+      const midLine = start > 0 && text[start - 1] !== "\n";
+      const part = swapGlyphs(text.slice(start, end), swaps, { ...marks, midLine });
+      next = text.slice(0, start) + part + text.slice(end);
+      end = start + part.length;
+    } else {
+      next = swapGlyphs(text, swaps, marks);
+      start = swapGlyphs(text.slice(0, start), swaps, marks).length;
+      end = swapGlyphs(text.slice(0, end), swaps, marks).length;
+    }
+    if (next === text) {
+      context.dispatch({ type: "showNotice", text: locale.glyphNone, kind: "info" });
+      return;
+    }
+    const doc = textArea.ownerDocument;
+    const sheet = textArea.parentElement;
+    const scrollTop = sheet.scrollTop;
+    const wasFocused = doc.activeElement === textArea;
+    // Only the focused field records the edit in its undo history. Without a
+    // WebView, the field shows only while it is edited.
+    if (!wasFocused && !IN_PANEL) textArea.focus({ preventScroll: true });
+    const edit = changedRange(text, next);
+    if (!replaceUndoable(textArea, edit.start, edit.end, edit.text, doc)) context.dispatch({ type: "setText", text: next });
+    if (wasFocused) {
+      setSelection({ start, end });
+      requestAnimationFrame(() => {
+        if (textAreaRef.current) textAreaRef.current.setSelectionRange(start, end);
+      });
+    } else if (!IN_PANEL) textArea.blur();
+    sheet.scrollTop = scrollTop;
+    if (swaps && !selectionOnly) {
+      const changed = next.split("\n");
+      const count = text.split("\n").filter((line, index) => line !== changed[index]).length;
+      context.dispatch({ type: "showNotice", text: locale.quickDone.replace("{count}", count), kind: "info" });
+    }
+  }, [context.dispatch, context.getState]);
+  React.useEffect(() => onScriptEditRequest(editScript), [editScript]);
+  const [glyphAnchor, setGlyphAnchor] = React.useState(null);
+  const closeGlyphMenu = React.useCallback(() => setGlyphAnchor(null), []);
+
   const handleTextKeyDown = React.useCallback(
     (event) => {
       if (!markdownEnabled || !(event.ctrlKey || event.metaKey) || event.altKey) return;
@@ -862,7 +924,7 @@ const TextBlock = React.memo(function TextBlock() {
       try { textArea.setSelectionRange(offset, offset); } catch (error) { /* not supported */ }
     }
   }, [inPanelEditing]);
-  const hasSelection = markdownEnabled && focused && selection.end > selection.start;
+  const hasSelection = focused && selection.end > selection.start;
 
   const updateFormatToolbarPosition = React.useCallback(() => {
     const textArea = textAreaRef.current;
@@ -879,7 +941,7 @@ const TextBlock = React.memo(function TextBlock() {
       return;
     }
 
-    const toolbarWidth = formatToolbarRef.current?.offsetWidth || 58;
+    const toolbarWidth = formatToolbarRef.current?.offsetWidth || 150;
     const toolbarHeight = formatToolbarRef.current?.offsetHeight || 28;
     const selectionCenter = selectionRect.left + selectionRect.width / 2;
     const left = Math.max(
@@ -986,26 +1048,39 @@ const TextBlock = React.memo(function TextBlock() {
             role="toolbar"
             style={{ left: formatToolbarPosition.left, top: formatToolbarPosition.top }}
           >
-            <button
-              type="button"
-              onMouseDown={handleFormatMouseDown}
-              onClick={() => applySelectionFormat("bold")}
-              title={`${locale.textFormatBold || "Bold"} (Ctrl+B)`}
-              aria-label={locale.textFormatBold || "Bold"}
-            >
-              <FiBold size={13} />
-            </button>
-            <button
-              type="button"
-              onMouseDown={handleFormatMouseDown}
-              onClick={() => applySelectionFormat("italic")}
-              title={`${locale.textFormatItalic || "Italic"} (Ctrl+I)`}
-              aria-label={locale.textFormatItalic || "Italic"}
-            >
-              <FiItalic size={13} />
+            {markdownEnabled && (
+              <React.Fragment>
+                <button
+                  type="button"
+                  onMouseDown={keepFocus}
+                  onClick={() => applySelectionFormat("bold")}
+                  title={`${locale.textFormatBold || "Bold"} (Ctrl+B)`}
+                  aria-label={locale.textFormatBold || "Bold"}
+                >
+                  <FiBold size={13} />
+                </button>
+                <button
+                  type="button"
+                  onMouseDown={keepFocus}
+                  onClick={() => applySelectionFormat("italic")}
+                  title={`${locale.textFormatItalic || "Italic"} (Ctrl+I)`}
+                  aria-label={locale.textFormatItalic || "Italic"}
+                >
+                  <FiItalic size={13} />
+                </button>
+              </React.Fragment>
+            )}
+            {[["ellipsis", "…", "glyphEllipsis"], ["interrobang", "?!", "glyphInterrobang"], ["crossbar", "|", "glyphCrossbar"]].map(([id, label, key]) => (
+              <button key={id} type="button" className="m-text" onMouseDown={keepFocus} onClick={() => editScript({ swaps: [id], selectionOnly: true })} title={locale[key]} aria-label={locale[key]}>
+                {label}
+              </button>
+            ))}
+            <button type="button" className="m-text" onMouseDown={keepFocus} onClick={(e) => setGlyphAnchor(menuAnchor(e))} title={locale.glyphInsert} aria-label={locale.glyphInsert} aria-haspopup="menu">
+              Ω<FiChevronDown size={9} />
             </button>
           </div>
         )}
+        {glyphAnchor && <GlyphMenu anchor={glyphAnchor} close={closeGlyphMenu} />}
         {!context.state.lines.length && !focused && (
           <div className="text-message" dir={direction}>
             <div>{locale.pasteTextHint}</div>

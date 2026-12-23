@@ -21,13 +21,21 @@ export const replaceUndoable = (textArea, start, end, text, doc = typeof documen
   if (!textArea || !doc || typeof doc.execCommand !== "function") return false;
   if (doc.activeElement !== textArea) return false;
   const before = String(textArea.value);
+  const after = before.slice(0, start) + text + before.slice(end);
   try {
     textArea.setSelectionRange(start, end);
+    // insertText takes the square of the line count (9 s for 3000 lines);
+    // insertHTML writes the same plain text in a script field at once
+    if (text.indexOf("\n") !== -1 && doc.execCommand("insertHTML", false, text.replace(/&/g, "&amp;").replace(/</g, "&lt;"))) {
+      if (String(textArea.value) === after) return true;
+      if (String(textArea.value) !== before) doc.execCommand("undo", false, null);
+      textArea.setSelectionRange(start, end);
+    }
     // Nothing to insert: the command that deletes the selection
     const done = text ? doc.execCommand("insertText", false, text) : (start === end || doc.execCommand("delete", false, null));
     if (!done) return false;
   } catch (error) {
     return false;
   }
-  return String(textArea.value) === before.slice(0, start) + text + before.slice(end);
+  return String(textArea.value) === after;
 };

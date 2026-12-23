@@ -274,6 +274,7 @@ console.log("script find tests passed");
     // The server renderer runs no layout effect: the bar's focus is the browser's business
     react: Object.assign({}, React, { useLayoutEffect: React.useEffect }),
     "./textBlock.scss": {},
+    "../glyphMenu": {},
     "../../utils": { locale, resizeTextArea() {}, scrollToLine: () => () => {} },
     "../../context": { useContext: () => ({ state: {}, dispatch() {} }) },
     "../../perfDebug": { notePerfRender() {} },

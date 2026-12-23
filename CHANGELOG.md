@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The **?!** button next to the script search replaces `...` with `…` and `!?` with `?!` in the whole script. Right-click it for one replacement at a time, the crossbar I (`|`) and common manga symbols such as ♥, ♪ and ★. The toolbar on selected text has the same replacements for that text only.
+- Pasting a long formatted script (from Word or Google Docs) no longer freezes the panel.
+
 ## 3.1.0.2
 
 - The text size step next to **Center** accepts decimals, with a comma or a point, and values under 1 px, such as `0,5`, `1,7` or `2.4`.

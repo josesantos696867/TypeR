@@ -441,6 +441,26 @@
   margin: 4px 2px;
   border-top: 1px solid;
 }
+.glyph-menu-sample {
+  flex: 0 0 auto;
+  width: 52px;
+  // Three dots and an ellipsis look the same in the panel's own font
+  font-family: Consolas, Menlo, monospace;
+  white-space: nowrap;
+}
+.glyph-menu-grid {
+  display: flex;
+  flex-wrap: wrap;
+}
+.style-context-menu .glyph-menu-grid BUTTON {
+  flex: 0 0 12.5%;
+  justify-content: center;
+  width: 12.5%;
+  min-height: 26px;
+  padding: 0;
+  font-family: "Segoe UI Symbol", "Apple Symbols", sans-serif;
+  font-size: 14px;
+}
 .style-actions {
   flex: 0 0 auto;
   display: flex;

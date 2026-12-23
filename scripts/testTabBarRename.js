@@ -27,6 +27,7 @@ const load = require('./helpers/loadAppModule')({
   react: hooks,
   './tabBar.scss': {},
   '../../scriptImport': {},
+  '../glyphMenu': {},
   'react-icons/fi': { FiPlus: 'i', FiSearch: 'i', FiFileText: 'i', FiX: 'i', FiAlertTriangle: 'i', FiXCircle: 'i' },
   '../../utils': { locale: { quickImport: 'Import script', tabMenuHint: 'Right-click to close the other tabs or all of them' } },
   '../../context': { useContext: () => context },

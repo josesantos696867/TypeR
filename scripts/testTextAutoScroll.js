@@ -12,6 +12,7 @@ const load = require('./helpers/loadAppModule')({
     useRef: value => ({ current: value }), useEffect: (fn, deps) => effects.push({fn, deps}), useLayoutEffect() {},
   },
   './textBlock.scss': {},
+  '../glyphMenu': {},
   '../../whatsNewSession': { practiceTabIds: () => [], whatsNewSession: { active: false } },
   '../../utils': { locale: {}, resizeTextArea() {}, scrollToLine: (...args) => { calls.push(args); return () => cancelled++; } },
   '../../context': { useContext: select => ({ state: select(state), dispatch() {} }) },

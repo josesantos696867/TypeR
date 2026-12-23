@@ -119,6 +119,23 @@ assert.deepStrictEqual(changedRange("abc", ""), { start: 0, end: 3, text: "" });
     "decided before the native paste is prevented");
 }
 
+// Several lines go through insertHTML; a field that alters them takes insertText
+["Fala <b> & \"x\"\nlinha 2", "a\n  b\n"].forEach((text) => {
+  [(html) => html.replace(/&lt;/g, "<").replace(/&amp;/g, "&"), (html) => html.replace(/\s+/g, " ")].forEach((read, altered) => {
+    const { field, doc } = makeField("Old script");
+    const plain = doc.execCommand;
+    const used = [];
+    doc.execCommand = (name, ui, value) => {
+      used.push(name);
+      return name === "insertHTML" ? plain("insertText", ui, read(value)) : plain(name, ui, value);
+    };
+    assert.strictEqual(replaceUndoable(field, 0, field.value.length, text, doc), true);
+    assert.strictEqual(field.value, text);
+    assert.deepStrictEqual(used, altered ? ["insertHTML", "undo", "insertText"] : ["insertHTML"]);
+    doc.execCommand("undo");
+    assert.strictEqual(field.value, "Old script", "still one step");
+  });
+});
 // The script field goes through it for the formatted paste and the buttons
 const textBlock = fs.readFileSync(path.join(__dirname, "..", "app_src/components/textBlock/textBlock.jsx"), "utf8");
 assert(/if \(replaceUndoable\(textArea, start, end, markdown\)\) return;\s*const nextText = /.test(textBlock), "the formatted paste");

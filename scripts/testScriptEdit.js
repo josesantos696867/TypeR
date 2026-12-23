@@ -50,6 +50,12 @@ state = reducer(state, { type: "commitLineBatch", entries: [{ lineIndex: 0, styl
 replace("Bonjour", "Salut");
 replace("Salut", "Bonjour");
 assert.equal(state.lines[1].style.id, "sfx");
+// The ?! button on a line already pasted: its recorded style stays
+state = edit(state, "AS: Bonjour...\n// Suite", 0);
+state = reducer(state, { type: "commitLineBatch", entries: [{ lineIndex: 0, styleId: "sfx" }] });
+replace("...", "…");
+assert.equal(state.lines[1].style.id, "sfx");
+replace("Bonjour…", "Bonjour");
 
 // Switching folders defers its prefix refresh. Typing before that refresh
 // must still pick up the new folder on lines outside the edit.
@@ -89,6 +95,7 @@ assert.equal(state.lines[0].style.id, "other");
   const { renderToStaticMarkup } = require("react-dom/server");
   const load = require("./helpers/loadAppModule")({
     "./textBlock.scss": {},
+    "../glyphMenu": {},
     "../../context": {},
     "../../utils": { locale: {} },
     "../../perfDebug": {},

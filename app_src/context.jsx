@@ -9,6 +9,7 @@ import { shouldRunUpdateCheck } from "./updateLogic";
 import { getNode, readUxpMigrationState, syncLegacyPanelName } from "./uxpMigration";
 import config from "./config";
 import { getNextLineNumberState } from "./lineNumbering";
+import { isSamePastedText } from "./scriptGlyphs";
 import { isPageMarker } from "./pageMarker";
 import { CUSTOM_IMAGE_THEME_ID, normalizeCustomThemes, normalizeEditorTheme, setCustomEditorThemes } from "./themePresets";
 import { normalizeBackgroundImage } from "./backgroundImage";
@@ -298,7 +299,7 @@ const parseScriptLine = (parser, rawText, rawIndex, previousStyle) => {
     style = hasStylePrefix.style;
   }
   const usedEntry = usedLineStyles[rawIndex];
-  const usedStyle = usedEntry && usedEntry.rawText === rawText ? (stylesById.get(usedEntry.styleId) || null) : null;
+  const usedStyle = usedEntry && isSamePastedText(usedEntry.rawText, rawText) ? (stylesById.get(usedEntry.styleId) || null) : null;
 
   let text = rawText;
   if (ignorePrefix) text = text.replace(ignorePrefix, "");
@@ -1818,7 +1819,7 @@ const baseReducer = (state, action) => {
       const base = (nextLines || prevLines)[idx];
       if (!base) continue;
       const entry = usedLineStyles[idx];
-      const nextUsed = entry && entry.rawText === base.rawText ? findStyleById(entry.styleId) : null;
+      const nextUsed = entry && isSamePastedText(entry.rawText, base.rawText) ? findStyleById(entry.styleId) : null;
       if (base.usedStyle !== nextUsed) {
         if (!nextLines) nextLines = prevLines.slice();
         nextLines[idx] = { ...base, usedStyle: nextUsed };

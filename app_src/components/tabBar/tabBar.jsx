@@ -3,12 +3,14 @@ import "./tabBar.scss";
 import React from "react";
 import { DetachButton } from "../../panelParts";
 import { ContextMenu, menuAnchor } from "../contextMenu";
+import { GlyphMenu, keepFocus } from "../glyphMenu";
 import { FiFileText, FiPlus, FiX, FiAlertTriangle, FiXCircle, FiSearch } from "react-icons/fi";
 
 import { importScript } from "../../scriptImport";
 import { locale } from "../../utils";
 import { useContext } from "../../context";
 import { findHint, findShortcutKeys, requestScriptFind } from "../../scriptFind";
+import { ESSENTIAL_SWAPS, requestScriptEdit } from "../../scriptGlyphs";
 
 const tabDragMime = "application/x-typer-tab";
 
@@ -119,6 +121,8 @@ const TabBar = React.memo(function TabBar() {
   // Right-click: on a tab, or on the strip around them; { tab, x, y, doc }
   const [menu, setMenu] = React.useState(null);
   const closeMenu = React.useCallback(() => setMenu(null), []);
+  const [glyphAnchor, setGlyphAnchor] = React.useState(null);
+  const closeGlyphMenu = React.useCallback(() => setGlyphAnchor(null), []);
   const openMenu = (event, tab) => setMenu({ ...menuAnchor(event), tab });
   const importFile = () => importScript(context, locale.quickImport, locale.quickReadError);
   const menuAction = (run) => () => {
@@ -223,6 +227,18 @@ const TabBar = React.memo(function TabBar() {
         </button>
         <button
           type="button"
+          className="tab-bar-swap"
+          title={locale.glyphSwapAll + "\n" + locale.quickClick + " · " + locale.glyphInsert}
+          aria-label={locale.glyphSwapAll}
+          aria-haspopup="menu"
+          onMouseDown={keepFocus}
+          onClick={() => requestScriptEdit({ swaps: ESSENTIAL_SWAPS })}
+          onContextMenu={(e) => setGlyphAnchor(menuAnchor(e))}
+        >
+          ?!
+        </button>
+        <button
+          type="button"
           className="tab-bar-find"
           title={findHint(locale.scriptFind || "Find in the script", findShortcutKeys())}
           aria-label={locale.scriptFind || "Find in the script"}
@@ -257,6 +273,7 @@ const TabBar = React.memo(function TabBar() {
           </button>
         </ContextMenu>
       )}
+      {glyphAnchor && <GlyphMenu anchor={glyphAnchor} close={closeGlyphMenu} withSwaps />}
       {closing && (
         <div className="settings-confirm-overlay" onClick={() => setClosing(null)}>
           <div className="settings-confirm-dialog hostBgdLight" onClick={(e) => e.stopPropagation()}>
