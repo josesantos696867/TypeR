@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 3.1.0.4
+
+- The stroke that Smart stroke adds to styles without one has an adjustable size, under **Settings > Smart paste**. The shortcut that turns a stroke on uses the same size. The default is still 3 px; with 0, Smart stroke adds none and the shortcut uses 3 px.
+
 ## 3.1.0.3
 
 - The **?!** button next to the script search replaces `...` with `…` and `!?` with `?!` in the whole script. Right-click it for one replacement at a time, the crossbar I (`|`) and common manga symbols such as ♥, ♪ and ★. The toolbar on selected text has the same replacements for that text only.
