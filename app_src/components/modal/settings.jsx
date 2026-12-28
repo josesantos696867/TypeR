@@ -12,6 +12,7 @@ import { reloadApp, backupStorage, locale, baseLocale, nativeAlert, nativeConfir
 import { readUxpMigrationState } from "../../uxpMigration";
 import { openKeyboardAccessSettings, readKeyboardAccess } from "../../keyboardAccess";
 import { useContext, defaultUiLayout, normalizeUiLayout, normalizeSmartPasteMinScale } from "../../context";
+import { normalizeDefaultStrokeSize } from "../../styleStroke";
 import { normalizeAutoSizeVariation, normalizeAutoSizeScale } from "../../oneClick/autoFontSize";
 import { normalizeRefontRules } from "../../oneClick/refont";
 import { HYPHENATION_LANGUAGES } from "../../oneClick/hyphenationLanguages";
@@ -150,6 +151,7 @@ const SettingsModal = React.memo(function SettingsModal() {
     smartPasteAutoSize: state.smartPasteAutoSize,
     smartPasteAutoSizeVariation: state.smartPasteAutoSizeVariation,
     smartPasteAutoSizeScale: state.smartPasteAutoSizeScale,
+    smartPasteDefaultStrokeSize: state.smartPasteDefaultStrokeSize,
     smartPasteAutoClean: state.smartPasteAutoClean,
     smartPasteMinScale: state.smartPasteMinScale,
     smartPasteHyphenation: state.smartPasteHyphenation,
@@ -226,6 +228,9 @@ const SettingsModal = React.memo(function SettingsModal() {
   );
   const [smartPasteAutoSizeScale, setSmartPasteAutoSizeScale] = React.useState(
     () => autoSizeScaleToPercent(context.state.smartPasteAutoSizeScale)
+  );
+  const [smartPasteDefaultStrokeSize, setSmartPasteDefaultStrokeSize] = React.useState(
+    () => String(normalizeDefaultStrokeSize(context.state.smartPasteDefaultStrokeSize))
   );
   const [smartPasteAutoClean, setSmartPasteAutoClean] = React.useState(
     context.state.smartPasteAutoClean === true
@@ -695,6 +700,16 @@ const SettingsModal = React.memo(function SettingsModal() {
     ));
   };
 
+  const changeSmartPasteDefaultStrokeSize = (e) => {
+    setSmartPasteDefaultStrokeSize(e.target.value);
+    setEdited(true);
+  };
+  const resetSmartPasteDefaultStrokeSize = () => {
+    setSmartPasteDefaultStrokeSize(String(normalizeDefaultStrokeSize(
+      smartPasteDefaultStrokeSize === "" ? context.state.smartPasteDefaultStrokeSize : smartPasteDefaultStrokeSize
+    )));
+  };
+
   const changeSmartPasteAutoSizeVariation = (e) => {
     const value = e.target.value;
     if (value === "" || /^\d{1,3}$/.test(value)) {
@@ -1144,6 +1159,12 @@ const SettingsModal = React.memo(function SettingsModal() {
       const scale = normalizeAutoSizeScale(scalePercent / 100);
       if (scale !== context.state.smartPasteAutoSizeScale) {
         context.dispatch({ type: "setSmartPasteAutoSizeScale", value: scale });
+      }
+    }
+    if (smartPasteDefaultStrokeSize !== "") {
+      const strokeSize = normalizeDefaultStrokeSize(smartPasteDefaultStrokeSize);
+      if (strokeSize !== context.state.smartPasteDefaultStrokeSize) {
+        context.dispatch({ type: "setSmartPasteDefaultStrokeSize", value: strokeSize });
       }
     }
     const variationPercent = parseInt(smartPasteAutoSizeVariation, 10);
@@ -1743,6 +1764,18 @@ const SettingsModal = React.memo(function SettingsModal() {
                       locale.settingsSmartPasteAutoCleanLabel || "Auto clean",
                       locale.settingsSmartPasteAutoCleanHelp || "Paints a white or black fill under the text to cover the original lettering (plain white or black bubbles only)."
                     )}
+                    <div className="field">
+                      <div className="field-label">{locale.settingsSmartPasteDefaultStrokeSizeLabel}</div>
+                      <div className="field-input">
+                        <input type="number" min="0" max="250" step="any"
+                          aria-label={locale.settingsSmartPasteDefaultStrokeSizeLabel}
+                          value={smartPasteDefaultStrokeSize}
+                          onChange={changeSmartPasteDefaultStrokeSize}
+                          onBlur={resetSmartPasteDefaultStrokeSize}
+                          className="topcoat-text-input--large" />
+                      </div>
+                      <div className="field-descr">{locale.settingsSmartPasteDefaultStrokeSizeHelp}</div>
+                    </div>
                     <div className="field">
                       <div className="field-label">{locale.settingsSmartPasteMinScaleLabel || "Minimum text size (%)"}</div>
                       <div className="field-input">

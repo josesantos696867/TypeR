@@ -13,7 +13,7 @@ import { isSamePastedText } from "./scriptGlyphs";
 import { isPageMarker } from "./pageMarker";
 import { CUSTOM_IMAGE_THEME_ID, normalizeCustomThemes, normalizeEditorTheme, setCustomEditorThemes } from "./themePresets";
 import { normalizeBackgroundImage } from "./backgroundImage";
-import { toggleStyleStroke } from "./styleStroke";
+import { normalizeDefaultStrokeSize, toggleStyleStroke } from "./styleStroke";
 import { normalizeStyleBackgroundColor } from "./styleBackground";
 import { applyThemeState } from "./lib/themeManager";
 import { getDefaultShortcuts, migrateShortcutDefaults } from "./shortcutCommands";
@@ -112,6 +112,7 @@ const storeFields = [
   "smartPasteAutoSize",
   "smartPasteAutoSizeVariation",
   "smartPasteAutoSizeScale",
+  "smartPasteDefaultStrokeSize",
   "smartPasteMinScale",
   "smartPasteHyphenation",
   "refontRules",
@@ -436,6 +437,7 @@ const initialState = {
   smartPasteAutoSize: storage.data?.smartPasteAutoSize === true,
   smartPasteAutoSizeVariation: normalizeAutoSizeVariation(storage.data?.smartPasteAutoSizeVariation),
   smartPasteAutoSizeScale: normalizeAutoSizeScale(storage.data?.smartPasteAutoSizeScale),
+  smartPasteDefaultStrokeSize: normalizeDefaultStrokeSize(storage.data?.smartPasteDefaultStrokeSize),
   smartPasteMinScale: normalizeSmartPasteMinScale(storage.data?.smartPasteMinScale),
   smartPasteHyphenation: normalizeSmartPasteHyphenation(storage.data?.smartPasteHyphenation),
   // How the page reads, for the parts of a double or triple bubble: manga
@@ -611,6 +613,9 @@ const baseReducer = (state, action) => {
       }
       if ("smartPasteAutoSizeScale" in action.data) {
         newState.smartPasteAutoSizeScale = normalizeAutoSizeScale(action.data.smartPasteAutoSizeScale);
+      }
+      if ("smartPasteDefaultStrokeSize" in action.data) {
+        newState.smartPasteDefaultStrokeSize = normalizeDefaultStrokeSize(action.data.smartPasteDefaultStrokeSize);
       }
       if ("smartPasteMinScale" in action.data) {
         newState.smartPasteMinScale = normalizeSmartPasteMinScale(action.data.smartPasteMinScale);
@@ -1085,7 +1090,7 @@ const baseReducer = (state, action) => {
     }
 
     case "toggleStyleStroke": {
-      newState.styles = state.styles.map((style) => (style.id === action.id ? toggleStyleStroke(style) : style));
+      newState.styles = state.styles.map((style) => (style.id === action.id ? toggleStyleStroke(style, state.smartPasteDefaultStrokeSize) : style));
       break;
     }
 
@@ -1242,6 +1247,11 @@ const baseReducer = (state, action) => {
 
     case "setSmartPasteAutoSizeVariation": {
       newState.smartPasteAutoSizeVariation = normalizeAutoSizeVariation(action.value);
+      break;
+    }
+
+    case "setSmartPasteDefaultStrokeSize": {
+      newState.smartPasteDefaultStrokeSize = normalizeDefaultStrokeSize(action.value);
       break;
     }
 

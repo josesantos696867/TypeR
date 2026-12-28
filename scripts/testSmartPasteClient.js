@@ -112,9 +112,10 @@ const baseState = () => ({
   assert.strictEqual(request.lines[1].styleLocked, true, "a prefix style is locked");
   assert.strictEqual(request.lines[1].style.id, "s");
   assert.deepStrictEqual(request.settings, {
-    autoClean: true, distribute: true, autoWrap: false, autoSize: false, autoSizeVariation: 0.12, autoSizeScale: 0.85, minScale: 0.8, hyphenation: "fr", direction: "rtl", readingOrder: "rtl", padding: 4, keepSize: true, pointText: false,
+    autoClean: true, distribute: true, autoWrap: false, autoSize: false, autoSizeVariation: 0.12, autoSizeScale: 0.85, defaultStrokeSize: 3, minScale: 0.8, hyphenation: "fr", direction: "rtl", readingOrder: "rtl", padding: 4, keepSize: true, pointText: false,
   });
   assert.strictEqual(client.buildSmartPasteRequest({ ...state, smartPasteAutoWrap: true }, null).request.settings.autoWrap, true);
+  assert.strictEqual(client.buildSmartPasteRequest({ ...state, smartPasteDefaultStrokeSize: 0 }, null).request.settings.defaultStrokeSize, 0);
   const betaPage = client.buildSmartPasteRequest({ ...state, smartPasteAutoSize: true, currentTabId: "tab-a" }, null).request.settings;
   assert.strictEqual(betaPage.autoSize, true);
   assert.strictEqual(betaPage.autoSizeVariation, 0.12);

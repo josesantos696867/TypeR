@@ -64,6 +64,9 @@ edgeHistogram[255] = 950;
 for (const input of [palePattern, { strokeHistograms: [paleHistogram] }]) {
   assert.strictEqual(strokeBackground(input, plan), 'mixed', 'A pale pattern inside the balloon needs contrast');
   assert.strictEqual(applySmartStroke({}, input, plan).style.stroke.size, 3);
+  assert.strictEqual(applySmartStroke({}, input, plan, 5.5).style.stroke.size, 5.5, 'The default size is adjustable');
+  assert.strictEqual(applySmartStroke({ stroke: { enabled: true, size: 0 } }, input, plan, 0).style.stroke, null, 'A default of 0 adds no stroke');
+  assert.strictEqual(applySmartStroke(style, input, plan, 5.5).style.stroke, style.stroke, 'A configured stroke wins over the default');
   assert.strictEqual(applySmartStroke(style, input, plan).style.stroke, style.stroke);
 }
 for (const input of [lightlyAntialiasedEdge, { strokeHistograms: [edgeHistogram] }]) {

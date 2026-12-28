@@ -12,6 +12,7 @@ import { getScaledStyle } from "./textLayerPayload";
 import { parsePageMarker } from "./pageMarker";
 import { prepareSmartPaste } from "./oneClick/smartPaste";
 import { STROKE_SAMPLE_INSET } from "./oneClick/smartStroke";
+import { normalizeDefaultStrokeSize } from "./styleStroke";
 import { rememberAutoSizeReference, normalizeAutoSizeVariation, normalizeAutoSizeScale } from "./oneClick/autoFontSize";
 import { leakClick, captureSource, fillFromHistograms, triggerClick } from "./oneClick/bubblePlan";
 import { applyRefont, refontTextStyle } from "./oneClick/refont";
@@ -149,6 +150,7 @@ export const buildSmartPasteRequest = (state, trigger, options = {}) => {
         autoSizeVariation: normalizeAutoSizeVariation(state.smartPasteAutoSizeVariation),
         autoSizeScale: normalizeAutoSizeScale(state.smartPasteAutoSizeScale),
         ...(autoSizePage !== undefined ? { autoSizePage } : {}),
+        defaultStrokeSize: normalizeDefaultStrokeSize(state.smartPasteDefaultStrokeSize),
         minScale: state.smartPasteMinScale > 0 ? state.smartPasteMinScale : 0.75,
         hyphenation: hyphenationFor(state),
         direction: state.direction,

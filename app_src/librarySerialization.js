@@ -116,7 +116,7 @@ export const EXPORTED_SETTINGS = [
   'textScale', 'textSizeIncrement', 'pastePointText', 'ignoreLinePrefixes', 'ignoreTags', 'defaultStyleId',
   'autoClosePSD', 'pageImageMatchMode', 'checkUpdates', 'autoUpdate', 'currentFolderTagPriority', 'resizeTextBoxOnCenter', 'shortcut',
   'language', 'direction', 'readingOrder', 'autoCenterMode', 'smartPaste', 'pasteOnClick', 'smartPasteAutoClean',
-  'smartPasteDistribute', 'smartPasteAutoWrap', 'smartPasteAutoSize', 'smartPasteMinScale', 'smartPasteHyphenation', 'smartPasteAutoSizeVariation', 'smartPasteAutoSizeScale', 'refontRules', 'showTips',
+  'smartPasteDistribute', 'smartPasteAutoWrap', 'smartPasteAutoSize', 'smartPasteMinScale', 'smartPasteHyphenation', 'smartPasteAutoSizeVariation', 'smartPasteAutoSizeScale', 'smartPasteDefaultStrokeSize', 'refontRules', 'showTips',
   'showQuickStyleSize', 'inlineTextShapeR', 'textShapeRBubbleAware', 'dehyphenateTextShapeR',
   'preserveTextShapeRSpaces', 'autoScrollText', 'internalPadding', 'interpretMarkdown', 'styleSizeStep',
   'resetLineCounterOnPage', 'mergeWidePages', 'uiLayout', 'editorTheme', 'customThemes',

@@ -31,6 +31,19 @@ const { serializeStyle, validateImportData } = load("app_src/librarySerializatio
   assert.strictEqual(reducer(enabled, { type: "import", data: { disablePunctuationLigatures: false } }).disablePunctuationLigatures, false);
 }
 
+// Default stroke size: 3 unless changed, 0 is a valid choice, saved and imported
+{
+  const { initial, reducer, writes } = loadContext({});
+  assert.strictEqual(initial.smartPasteDefaultStrokeSize, 3);
+  reducer(initial, { type: "setSmartPasteDefaultStrokeSize", value: 4.5 });
+  assert.strictEqual(loadContext(writes[writes.length - 1][0]).initial.smartPasteDefaultStrokeSize, 4.5);
+  const bare = { ...initial, smartPasteDefaultStrokeSize: 4.5, styles: [{ id: "bare", name: "Bare" }] };
+  assert.strictEqual(reducer(bare, { type: "toggleStyleStroke", id: "bare" }).styles[0].stroke.size, 4.5, "the stroke shortcut follows the setting");
+  for (const [value, expected] of [[0, 0], ["2.5", 2.5], [-1, 3], ["bad", 3], [999, 250]]) {
+    assert.strictEqual(reducer(initial, { type: "import", data: { smartPasteDefaultStrokeSize: value } }).smartPasteDefaultStrokeSize, expected);
+  }
+}
+
 // Stored values
 {
   const { initial } = loadContext({

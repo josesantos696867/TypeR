@@ -6,6 +6,7 @@ const preferences = {
   smartPasteDistribute: false, smartPasteMinScale: 0.8, smartPasteHyphenation: 'fr',
   smartPasteAutoSizeVariation: 0.2,
   smartPasteAutoSizeScale: 0.9,
+  smartPasteDefaultStrokeSize: 4.5,
   refontRules: [{ marker: '!', fontPostScriptName: 'Example' }],
   // Every preference of the Settings window travels, not only the script's
   shortcut: { add: ['CTRL', 'ENTER'] }, direction: 'rtl', autoCenterMode: 'visual', internalPadding: 12,

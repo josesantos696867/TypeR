@@ -64,6 +64,7 @@ const SECTIONS = [
         keywords: "sens lecture ordre manga comic comics manhwa webtoon droite gauche right left double triple",
       },
       { title: "settingsSmartPasteAutoCleanLabel", hint: "settingsSmartPasteAutoCleanHelp", parent: "settingsSmartPasteLabel", keywords: "cleaning nettoyage nettoyer effacer erase" },
+      { title: "settingsSmartPasteDefaultStrokeSizeLabel", hint: "settingsSmartPasteDefaultStrokeSizeHelp", parent: "settingsSmartPasteLabel", keywords: "stroke outline border width contour bordure" },
       { title: "settingsSmartPasteMinScaleLabel", hint: "settingsSmartPasteMinScaleHelp", parent: "settingsSmartPasteLabel", keywords: "shrink reduire" },
       {
         title: "settingsSmartPasteHyphenationLabel",

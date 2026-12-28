@@ -78,7 +78,7 @@ export const strokeBackground = (input, plan) => {
   return pixelTone(input.fill?.rgb || (input.openPlan && plan.fillRGB)) || "unknown";
 };
 
-export const applySmartStroke = (style, input, plan) => {
+export const applySmartStroke = (style, input, plan, defaultSize = DEFAULT_STYLE_STROKE.size) => {
   if (style.stroke && style.stroke.smart === false) return { style, plan };
   const tone = strokeBackground(input, plan);
   const configured = style.stroke && style.stroke.enabled !== false && style.stroke.size > 0;
@@ -90,7 +90,7 @@ export const applySmartStroke = (style, input, plan) => {
   } else if (tone === "light" && style.stroke?.preserveOnLight !== true) {
     appliedStyle = { ...style, stroke: null };
   } else if (tone === "mixed" && !configured && !manuallyDisabled) {
-    appliedStyle = { ...style, stroke: { ...DEFAULT_STYLE_STROKE } };
+    appliedStyle = { ...style, stroke: defaultSize > 0 ? { ...DEFAULT_STYLE_STROKE, size: defaultSize } : null };
   }
   return {
     style: appliedStyle,

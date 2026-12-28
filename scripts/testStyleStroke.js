@@ -34,4 +34,9 @@ assert.deepStrictEqual(
   { ...expected, color: red }
 );
 
+// The size comes from the setting; 0 still gives a visible stroke
+assert.strictEqual(toggleStyleStroke({ id: "s" }, 4.5).stroke.size, 4.5);
+assert.strictEqual(toggleStyleStroke({ id: "s" }, 0).stroke.size, 3);
+assert.strictEqual(toggleStyleStroke(off, 4.5).stroke.size, 5, "a style's own size wins over the default");
+
 console.log("style stroke ok");
